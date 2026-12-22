@@ -1,9 +1,22 @@
 # AgentForge
 
-Strict replay completed 30 cases and recovered replay completed 40. Both paused on 10 ambiguous targets with no unsafe clicks. See report.html for latency and failed cases.
+AgentForge replays a saved browser task when a website changes. It checks the identity of each control before clicking.
 
-```text
-Goal → planner → JSON capability → isolated browser → DOM grader → report
+## Try a simple example
+
+Imagine looking up invoice INV-17. If the button has a familiar new label, the browser can still find it. If two buttons look equally plausible, it pauses without clicking either.
+
+**What to look for**
+
+Open report.html after the demo. Compare the renamed and ambiguous rows to see when the browser acts and when it waits.
+
+## Get the code
+
+If you already have the implementation branch, skip this step. Otherwise, install Git and run
+
+```bash
+git clone --branch implementation https://github.com/devpatel122003/agentforge.git
+cd agentforge
 ```
 
 ## Run the demo
@@ -21,7 +34,7 @@ The portal is fulfilled inside Playwright. Only one mock origin is accepted. Eac
 
 ## Verification
 
-Use a separate disposable database for destructive tests and benchmarks where applicable. From the same environment run
+After stopping the demo, run these commands in the same environment.
 
 ```bash
 npm run check && npm test
@@ -30,4 +43,16 @@ npm run bench -- 7 2 both
 
 Stop the server with Ctrl+C if running. Use a disposable working copy for generated state.
 
-See [measurements](BENCHMARKS.md), [specification](PROJECT.md) and [release notes](RELEASE.md). The specification records the requested scope. Unchecked items there are requirements, not verification records.
+## How it works
+
+```text
+Goal → planner → JSON capability → isolated browser → DOM grader → report
+```
+
+Start with [engine.ts](engine.ts) to see browser checks and recovery rules.
+
+## Measured results
+
+Strict replay completed 30 cases and recovered replay completed 40. Both paused on 10 ambiguous targets with no unsafe clicks. See report.html for latency and failed cases.
+
+[Benchmark details](BENCHMARKS.md) · [Raw results](results.jsonl) · [Project requirements](PROJECT.md)
