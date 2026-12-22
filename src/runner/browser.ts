@@ -32,5 +32,9 @@ export async function isolatedContext(
     return route.abort("blockedbyclient");
   });
   if (o.sessionId) await ctx.addCookies([{ name: "af_session", value: o.sessionId, url: o.origin }]);
+  // Code run in the page (page.evaluate, init scripts) is compiled by tsx, which wraps named inner
+  // functions in a __name() helper that only exists in Node. Without this no-op, those functions
+  // throw a ReferenceError in the page. Vitest compiles differently, so tests alone would not show it.
+  await ctx.addInitScript("globalThis.__name = globalThis.__name || ((f) => f);");
   return ctx;
 }
