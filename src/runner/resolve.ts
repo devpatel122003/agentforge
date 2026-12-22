@@ -1,0 +1,420 @@
+/**
+ * Target resolution: find exactly one element for a recorded step, or say why not.
+ *
+ * Order (bounded): attempt 0 exact replay, then at most two recovery attempts.
+ *   exact:          attempt 0 only
+ *   deterministic:  1 = alias names, 2 = structural rules (same href, sole control in scope)
+ *   model:          1 = alias + structural, 2 = planner picks from a sanitized candidate list
+ *
+ * Safety rules:
+ * - A match on the recorded identity (exact name, alias name, row context, same
+ *   href) that hits more than one element is ambiguity: stop, never pick one.
+ * - Nothing is ever selected by visible text alone; every action goes through a
+ *   role + accessible-name locator inside a resolved scope, and Playwright's
+ *   strict mode refuses to act if that locator matches more than one element.
+ * - Planner replies are validated (schema, candidate index, role) and the chosen
+ *   element is re-located by role + name and must be unique.
+ */
+import type { Locator, Page } from "playwright";
+import type { Step } from "../workflow/schema.js";
+import { fill } from "../workflow/schema.js";
+import { aliasesFor } from "../planner/rules.js";
+import { planReply, type Planner, type PlanRequest } from "../planner/types.js";
+import type { EventLog } from "./events.js";
+
+export type Strategy = "exact" | "deterministic" | "model";
+export const strategies: Strategy[] = ["exact", "deterministic", "model"];
+export type Rule = "exact" | "alias" | "href" | "sole-in-scope" | "option-value" | "planner";
+type Scope = Page | Locator;
+
+export type Resolution =
+  | {
+      status: "found";
+      locator: Locator;
+      name: string;
+      rule: Rule;
+      attempt: number;
+      scope: string;
+      option?: { label: string; value: string; rule: Rule; attempt: number };
+    }
+  | { status: "ambiguous"; rule: string; attempt: number; detail: string }
+  | { status: "not-found"; attempt: number; detail: string }
+  | { status: "planner-invalid"; attempt: number; detail: string };
+
+export interface ResolveCtx {
+  page: Page;
+  step: Step;
+  inputs: Record<string, string>;
+  strategy: Strategy;
+  planner: Planner;
+  log: EventLog;
+  waitMs: number;
+  signal?: AbortSignal;
+}
+
+export async function poll<T>(
+  fn: () => Promise<T | undefined>,
+  ms: number,
+  signal?: AbortSignal,
+): Promise<T | undefined> {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (signal?.aborted) throw new Error("cancelled");
+    try {
+      const v = await fn();
+      if (v !== undefined) return v;
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      // page navigating: retry
+    }
+    if (Date.now() >= end) return undefined;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+/** Approximate accessible name, used only to list candidates for a planner. */
+const nameFn = (el: Element) => {
+  const a = el.getAttribute("aria-label");
+  if (a) return a.trim();
+  const id = el.getAttribute("id");
+  if (id) {
+    const l = document.querySelector(`label[for="${CSS.escape(id)}"]`);
+    if (l) return (l.textContent ?? "").trim();
+  }
+  return (el.textContent ?? "").replace(/\s+/g, " ").trim();
+};
+
+async function names(scope: Scope, role: string): Promise<string[]> {
+  return scope.getByRole(role as never).evaluateAll((els, f) => {
+    const fn = new Function("return " + f)() as (e: Element) => string;
+    return els.map(fn);
+  }, nameFn.toString());
+}
+
+async function findRows(page: Page, cells: string[]): Promise<number[]> {
+  const all = await page
+    .getByRole("row")
+    .evaluateAll((rows) =>
+      rows.map((r) => [...r.querySelectorAll("td,th")].map((c) => (c.textContent ?? "").replace(/\s+/g, " ").trim())),
+    );
+  return all.flatMap((row, i) => (cells.every((c) => row.includes(c)) ? [i] : []));
+}
+
+async function landmarkScope(
+  page: Page,
+  lm: NonNullable<NonNullable<Step["target"]>["landmark"]>,
+  strategy: Strategy,
+): Promise<{ scope: Scope; desc: string; resolved: boolean }> {
+  const tryName = async (n: string) => {
+    const l = page.getByRole(lm.role, { name: n, exact: true });
+    return (await l.count()) === 1 ? l : undefined;
+  };
+  const exact = await tryName(lm.name);
+  if (exact) return { scope: exact, desc: `${lm.role} "${lm.name}"`, resolved: true };
+  if (strategy !== "exact") {
+    for (const a of aliasesFor(lm.name)) {
+      const l = await tryName(a);
+      if (l) return { scope: l, desc: `${lm.role} "${a}" (alias)`, resolved: true };
+    }
+    const all = page.getByRole(lm.role);
+    if ((await all.count()) === 1) return { scope: all, desc: `only ${lm.role} on page`, resolved: true };
+  }
+  return { scope: page, desc: "page", resolved: false };
+}
+
+export async function resolveTarget(c: ResolveCtx): Promise<Resolution> {
+  const t = c.step.target!;
+  const name = fill(t.name, c.inputs);
+  const { page, log } = c;
+  const key = c.step.key;
+
+  // ---- scope
+  let scope: Scope = page;
+  let scopeDesc = "page";
+  let scoped = false;
+  if (t.row) {
+    const cells = t.row.map((x) => fill(x, c.inputs));
+    const rows = await log.span("browser-wait", key, () =>
+      poll(
+        async () => {
+          const r = await findRows(page, cells);
+          return r.length ? r : undefined;
+        },
+        c.waitMs,
+        c.signal,
+      ),
+    );
+    if (!rows) return { status: "not-found", attempt: 0, detail: "no table row with " + cells.join(" / ") };
+    // Let a render that is still appending rows finish, then count again.
+    await page.waitForTimeout(120);
+    const again = await findRows(page, cells);
+    if (again.length > 1)
+      return {
+        status: "ambiguous",
+        rule: "row-context",
+        attempt: 0,
+        detail: `${again.length} rows match ${cells.join(" / ")}`,
+      };
+    if (!again.length) return { status: "not-found", attempt: 0, detail: "row disappeared" };
+    scope = page.getByRole("row").nth(again[0]);
+    scopeDesc = "row " + cells.join(" / ");
+    scoped = true;
+  } else if (t.landmark) {
+    await log.span("browser-wait", key, () =>
+      poll(async () => ((await page.getByRole(t.landmark!.role).count()) ? true : undefined), c.waitMs, c.signal),
+    );
+    const l = await landmarkScope(page, t.landmark, c.strategy);
+    scope = l.scope;
+    scopeDesc = l.desc;
+    scoped = l.resolved;
+  }
+
+  const control = await resolveControl(c, scope, scopeDesc, scoped, name);
+  if (control.status !== "found" || c.step.tool !== "select") return control;
+  const opt = await resolveOption(c, control.locator);
+  if (opt.status !== "found") return opt;
+  return { ...control, option: opt.option };
+}
+
+async function resolveControl(
+  c: ResolveCtx,
+  scope: Scope,
+  scopeDesc: string,
+  scoped: boolean,
+  name: string,
+): Promise<Resolution> {
+  const t = c.step.target!;
+  const key = c.step.key;
+  const role = t.role;
+  const byName = (n: string) => scope.getByRole(role, { name: n, exact: true });
+  const found = (locator: Locator, n: string, rule: Rule, attempt: number): Resolution => ({
+    status: "found",
+    locator,
+    name: n,
+    rule,
+    attempt,
+    scope: scopeDesc,
+  });
+
+  // ---- attempt 0: exact replay (waits for delayed rendering, bounded)
+  const exact = byName(name);
+  const n0 =
+    (await c.log.span("browser-wait", key, () =>
+      poll(
+        async () => {
+          const n = await exact.count();
+          return n ? n : undefined;
+        },
+        c.waitMs,
+        c.signal,
+      ),
+    )) ?? 0;
+  if (n0 === 1) return found(exact, name, "exact", 0);
+  if (n0 > 1)
+    return { status: "ambiguous", rule: "exact", attempt: 0, detail: `${n0} ${role}s named "${name}" in ${scopeDesc}` };
+  c.log.emit({ type: "attempt", stepKey: key, attempt: 0, rule: "exact", outcome: "no-match" });
+  if (c.strategy === "exact") return { status: "not-found", attempt: 0, detail: `no ${role} named "${name}"` };
+
+  type Try = () => Promise<Resolution | "inconclusive">;
+  const alias: Try = async () => {
+    for (const a of aliasesFor(name)) {
+      const l = byName(a);
+      const n = await l.count();
+      if (n === 1) return found(l, a, "alias", 0);
+      if (n > 1) return { status: "ambiguous", rule: "alias", attempt: 0, detail: `${n} matches for alias "${a}"` };
+    }
+    return "inconclusive";
+  };
+  const href: Try = async () => {
+    if (role !== "link" || !t.href) return "inconclusive";
+    const want = t.href;
+    const all = scope.getByRole("link");
+    const hrefs = await all.evaluateAll((els) =>
+      els.map((e) => {
+        const u = new URL((e as HTMLAnchorElement).href, location.href);
+        return u.origin === location.origin ? u.pathname + u.search : u.href;
+      }),
+    );
+    const idx = hrefs.flatMap((h, i) => (h === want ? [i] : []));
+    // Several links to the same place is a weak signal, not the recorded identity: inconclusive.
+    if (idx.length === 1) {
+      const n = (await names(scope, "link"))[idx[0]];
+      const l = byName(n);
+      if ((await l.count()) === 1) return found(l, n, "href", 0);
+    }
+    return "inconclusive";
+  };
+  const sole: Try = async () => {
+    if (!scoped) return "inconclusive";
+    const all = scope.getByRole(role);
+    if ((await all.count()) !== 1) return "inconclusive";
+    const n = (await names(scope, role))[0];
+    const l = byName(n);
+    return (await l.count()) === 1 ? found(l, n, "sole-in-scope", 0) : "inconclusive";
+  };
+  const planner: Try = async () => {
+    const cands = (await names(scope, role)).slice(0, 30).map((n, index) => ({ index, role, name: n }));
+    if (!cands.length) return "inconclusive";
+    const req: PlanRequest = {
+      tool: c.step.tool as PlanRequest["tool"],
+      role,
+      recordedName: name,
+      choosing: "control",
+      scope: scopeDesc,
+      candidates: cands,
+    };
+    const choice = await askPlanner(c, req);
+    if (typeof choice !== "number") return choice;
+    const l = byName(cands[choice].name);
+    const n = await l.count();
+    if (n !== 1)
+      return {
+        status: "ambiguous",
+        rule: "planner",
+        attempt: 0,
+        detail: `planner choice "${cands[choice].name}" matches ${n}`,
+      };
+    return found(l, cands[choice].name, "planner", 0);
+  };
+
+  const ladder: [string, Try[]][] =
+    c.strategy === "deterministic"
+      ? [
+          ["alias", [alias]],
+          ["structural", [href, sole]],
+        ]
+      : [
+          ["alias+structural", [alias, href, sole]],
+          ["planner", [planner]],
+        ];
+  for (let i = 0; i < ladder.length; i++) {
+    const attempt = i + 1;
+    const r = await c.log.span("recovery", key, async () => {
+      for (const tr of ladder[i][1]) {
+        const out = await tr();
+        if (out !== "inconclusive") return out;
+      }
+      return "inconclusive" as const;
+    });
+    if (r !== "inconclusive") {
+      const res = { ...r, attempt } as Resolution;
+      c.log.emit({
+        type: "attempt",
+        stepKey: key,
+        attempt,
+        rule: res.status === "found" ? res.rule : "rule" in res ? res.rule : ladder[i][0],
+        outcome: res.status,
+        reason: res.status === "found" ? `"${name}" -> "${res.name}"` : "detail" in res ? res.detail : undefined,
+      });
+      return res;
+    }
+    c.log.emit({ type: "attempt", stepKey: key, attempt, rule: ladder[i][0], outcome: "no-match" });
+  }
+  return { status: "not-found", attempt: ladder.length, detail: `no ${role} matching "${name}" after recovery` };
+}
+
+async function askPlanner(c: ResolveCtx, req: PlanRequest): Promise<number | Resolution | "inconclusive"> {
+  c.log.modelCalls++;
+  let out;
+  try {
+    out = await c.log.span("planning", c.step.key, () => c.planner.propose(req, c.signal));
+  } catch (e) {
+    if (c.signal?.aborted) throw e;
+    return {
+      status: "planner-invalid",
+      attempt: 0,
+      detail: "planner error: " + String((e as Error).message).slice(0, 120),
+    };
+  }
+  c.log.emit({
+    type: "attempt",
+    stepKey: c.step.key,
+    rule: "planner",
+    outcome: "reply",
+    data: { planner: c.planner.name, live: c.planner.live, usage: out.usage, costUsd: out.costUsd },
+  });
+  const parsed = planReply.safeParse(out.reply);
+  if (!parsed.success)
+    return { status: "planner-invalid", attempt: 0, detail: "planner reply failed schema validation" };
+  if (parsed.data.action === "abstain") return "inconclusive";
+  const i = parsed.data.candidate;
+  if (!req.candidates[i] || req.candidates[i].role !== req.role)
+    return { status: "planner-invalid", attempt: 0, detail: "planner chose a candidate outside the allowlist" };
+  return i;
+}
+
+async function resolveOption(
+  c: ResolveCtx,
+  select: Locator,
+): Promise<
+  | { status: "found"; option: NonNullable<Extract<Resolution, { status: "found" }>["option"]> }
+  | Exclude<Resolution, { status: "found" }>
+> {
+  const t = c.step.target!;
+  const label = fill(t.option ?? c.step.value ?? "", c.inputs);
+  const opts = await select.evaluate((s) =>
+    [...(s as HTMLSelectElement).options].map((o) => ({ label: o.text.trim(), value: o.value })),
+  );
+  const byLabel = (l: string) => opts.filter((o) => o.label === l);
+  const ok = (o: { label: string; value: string }, rule: Rule, attempt: number) =>
+    ({ status: "found", option: { ...o, rule, attempt } }) as const;
+  const amb = (rule: string, attempt: number, n: number) =>
+    ({ status: "ambiguous", rule, attempt, detail: `${n} options match` }) as const;
+
+  const e = byLabel(label);
+  if (e.length === 1) return ok(e[0], "exact", 0);
+  if (e.length > 1) return amb("exact", 0, e.length);
+  if (c.strategy === "exact") return { status: "not-found", attempt: 0, detail: `no option "${label}"` };
+
+  const alias = () => {
+    for (const a of aliasesFor(label)) {
+      const m = byLabel(a);
+      if (m.length === 1) return ok(m[0], "alias", 1);
+      if (m.length > 1) return amb("alias", 1, m.length);
+    }
+  };
+  const byValue = () => {
+    if (!t.optionValue) return;
+    const m = opts.filter((o) => o.value === t.optionValue);
+    if (m.length === 1) return ok(m[0], "option-value", 2);
+  };
+  if (c.strategy === "deterministic") {
+    const r = alias() ?? byValue();
+    if (r) return r;
+    return { status: "not-found", attempt: 2, detail: `no option matching "${label}"` };
+  }
+  const r = alias() ?? byValue();
+  if (r) return r.status === "found" ? ok(r.option, r.option.rule, 1) : { ...r, attempt: 1 };
+  const choice = await askPlanner(c, {
+    tool: "select",
+    role: "option",
+    recordedName: label,
+    choosing: "option",
+    scope: "select options",
+    candidates: opts.map((o, index) => ({ index, role: "option", name: o.label })),
+  });
+  if (typeof choice === "number") return ok(opts[choice], "planner", 2);
+  if (choice === "inconclusive") return { status: "not-found", attempt: 2, detail: `no option matching "${label}"` };
+  return choice as Exclude<Resolution, { status: "found" }>;
+}
+
+/** Context captured from a resolved element: its landmark and link destination. */
+export async function capture(
+  l: Locator,
+): Promise<{ landmark?: { role: "form" | "navigation" | "table"; name: string }; href?: string }> {
+  return l.evaluate((el) => {
+    const lm = el.closest("form[aria-label], nav[aria-label], table[aria-label]");
+    const role = lm
+      ? ({ FORM: "form", NAV: "navigation", TABLE: "table" } as const)[lm.tagName as "FORM" | "NAV" | "TABLE"]
+      : undefined;
+    let href: string | undefined;
+    if (el instanceof HTMLAnchorElement) {
+      const u = new URL(el.href, location.href);
+      href = u.origin === location.origin ? u.pathname + u.search : u.href;
+    }
+    return {
+      ...(lm && role ? { landmark: { role, name: lm.getAttribute("aria-label")! } } : {}),
+      ...(href ? { href } : {}),
+    };
+  });
+}

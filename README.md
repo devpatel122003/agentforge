@@ -21,8 +21,8 @@ cd agentforge
 
 ## Run the demo
 
-Use Node 24 and Chromium. From this folder in Bash, run the following commands in order. 
- 
+Use Node 24 and Chromium. From this folder in Bash, run the following commands in order.
+
 ```bash
 npm ci && npx playwright install --with-deps chromium
 npm run demo

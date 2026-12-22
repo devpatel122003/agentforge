@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { launch, replay, record, load } from "./engine.js";
+import { launch, replay, record, load } from "../src/legacy/engine.js";
 import { rmSync } from "node:fs";
 it("gates clicks, recovers and resumes", async () => {
   const b = await launch();

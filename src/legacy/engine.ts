@@ -85,7 +85,7 @@ export function load(id: number) {
 export function launch() {
   return chromium.launch({ executablePath: process.env.CHROME });
 }
-function portal(id: number, v: string) {
+export function portal(id: number, v: string) {
   const controls = tasks.map(
     (t) =>
       '<button data-id="' +
