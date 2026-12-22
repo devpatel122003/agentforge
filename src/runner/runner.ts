@@ -390,7 +390,7 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
         await o.afterAction?.(step);
         changesUrl = step.tool === "click";
         if (rec.rule !== "exact" || (r.option && r.option.rule !== "exact"))
-          repaired.set(step.key, repairStep(step, r.name, r.option, ctxInfo, o.inputs));
+          repaired.set(step.key, repairStep(step, r.name, r.option, ctxInfo, o.inputs, r.rule));
         valueLoc = step.tool === "fill" || step.tool === "select" ? r.locator : undefined;
         // A recovered option may carry a different form value than the recorded one: check that the
         // select now holds the option that was chosen. The next step's own check verifies the result.
@@ -682,8 +682,9 @@ function repairStep(
   step: Step,
   name: string,
   option: { label: string; value: string } | undefined,
-  info: { landmark?: { role: "form" | "navigation" | "table"; name: string }; href?: string },
+  info: { landmark?: { role: "form" | "navigation" | "table"; name: string }; href?: string; submits?: string },
   inputs: Record<string, string>,
+  rule: Rule,
 ): Step {
   const back = (s: string) => {
     let out = s;
@@ -700,8 +701,13 @@ function repairStep(
       ...(option ? { option: back(option.label), optionValue: option.value } : {}),
       ...(info.landmark && !t.row ? { landmark: info.landmark } : {}),
       ...(info.href && !/^[a-z]+:/i.test(info.href) ? { href: info.href } : {}),
+      ...(info.submits && !/^[a-z]+:/i.test(info.submits) ? { submits: info.submits } : {}),
+      // Found only after opening a menu: the repaired step opens menus before its exact match.
+      ...(rule === "reveal" ? { inMenu: true } : {}),
     },
     ...(option ? { value: back(option.label) } : {}),
+    // The post-step check follows the option that was actually chosen.
+    ...(option && step.expect.value !== undefined ? { expect: { ...step.expect, value: option.value } } : {}),
   };
 }
 

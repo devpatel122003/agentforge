@@ -72,6 +72,14 @@ export async function poll<T>(
   }
 }
 
+/** Open up to 10 collapsed disclosures (<details> menus, aria-expanded="false" buttons) in scope. */
+async function openMenus(scope: Scope): Promise<number> {
+  const closed = scope.locator('details:not([open]) > summary, button[aria-expanded="false"]');
+  const n = Math.min(await closed.count(), 10);
+  for (let i = 0; i < n; i++) await closed.first().click();
+  return n;
+}
+
 /** Candidate names are page text, so they are untrusted: collapse whitespace, drop control characters, cap length. */
 export const shortName = (n: string) => {
   // eslint-disable-next-line no-control-regex
@@ -216,13 +224,22 @@ async function resolveControl(
   });
 
   // ---- attempt 0: exact replay (waits for delayed rendering, bounded)
+  // When the control's recorded container (form, row, navigation) has already rendered and the
+  // recorded name is still missing after a short settle time, the control was most likely renamed,
+  // not late: recovery strategies stop waiting and move on. Exact replay, and steps without a
+  // resolved container, keep the full wait.
+  if (t.inMenu) await openMenus(scope);
   const exact = byName(name);
+  const settleMs = Math.min(300, c.waitMs);
+  const t0 = Date.now();
   const n0 =
     (await c.log.span("browser-wait", key, () =>
       poll(
         async () => {
           const n = await exact.count();
-          return n ? n : undefined;
+          if (n) return n;
+          if (c.strategy !== "exact" && scoped && Date.now() - t0 >= settleMs) return 0;
+          return undefined;
         },
         c.waitMs,
         c.signal,
@@ -239,16 +256,14 @@ async function resolveControl(
   // for the recorded name again. Opening a disclosure only changes what is shown, never server state.
   // A match found this way is still a match on the recorded name.
   const reveal: Try = async () => {
-    const closed = scope.locator('details:not([open]) > summary, button[aria-expanded="false"]');
-    const n = await closed.count();
+    const n = await openMenus(scope);
     if (!n) return "inconclusive";
-    for (let i = 0; i < Math.min(n, 10); i++) await closed.first().click();
     c.log.emit({
       type: "attempt",
       stepKey: key,
       rule: "reveal",
       outcome: "opened",
-      data: { disclosures: Math.min(n, 10) },
+      data: { disclosures: n },
     });
     const l = byName(name);
     const k = await l.count();
