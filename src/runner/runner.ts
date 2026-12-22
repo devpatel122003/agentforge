@@ -11,9 +11,9 @@ import { fill, validateInputs, type Expectation, type Step, type Workflow } from
 import type { Planner } from "../planner/types.js";
 import { noPlanner } from "../planner/providers.js";
 import { isolatedContext } from "./browser.js";
-import { EventLog, type RunEvent } from "./events.js";
+import { EventLog, sanitize, type RunEvent } from "./events.js";
 import { capture, poll, resolveTarget, type Rule, type Strategy } from "./resolve.js";
-import { denyAll, newApprovalId, type Approver } from "./approvals.js";
+import { denyAll, newApprovalId, type Approver, type ApprovalRequest } from "./approvals.js";
 import { readCheckpoint, saveCheckpoint, type Checkpoint } from "./checkpoint.js";
 
 export type Outcome = "completed" | "paused" | "failed" | "cancelled";
@@ -36,7 +36,11 @@ export type Reason =
 export interface StepRecord {
   key: string;
   tool: string;
+  /** The rule that decided the step (the option's rule for a select whose option needed recovery). */
   rule?: Rule;
+  /** For selects: the rule that found the control itself, and the rule that found the option. */
+  controlRule?: Rule;
+  optionRule?: Rule;
   attempt?: number;
   name?: string;
   option?: string;
@@ -100,6 +104,8 @@ export interface RunOptions {
   ) => void;
   /** Test hook: runs after a step's action and before its verification. */
   afterAction?: (step: Step) => Promise<void> | void;
+  /** How long a person may take to answer an approval. The run clock is paused meanwhile. Default 15 min. */
+  approvalTimeoutMs?: number;
 }
 
 class Stop extends Error {
@@ -148,17 +154,6 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
     o.onEvent?.(e);
   });
 
-  // Bounded run duration and external cancellation share one controller.
-  const ac = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    ac.abort();
-  }, o.runTimeoutMs ?? 30_000);
-  const onAbort = () => ac.abort();
-  o.signal?.addEventListener("abort", onAbort);
-  const signal = ac.signal;
-
   const ckFile = dir && join(dir, "checkpoint.json");
   const prior = o.resume && ckFile ? readCheckpoint(ckFile) : undefined;
   if (o.resume && !prior) throw new Error("no checkpoint to resume for run " + runId);
@@ -180,6 +175,30 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
     updatedAt: new Date().toISOString(),
   };
   const persist = () => ckFile && saveCheckpoint(ckFile, { ...ck, updatedAt: new Date().toISOString() });
+
+  // Bounded run duration and external cancellation share one controller. Created after the
+  // checks above so a rejected resume leaves no timer or listener behind. The run clock is
+  // paused while a person decides on an approval; that wait has its own bound.
+  const ac = new AbortController();
+  let timedOut = false;
+  let remaining = o.runTimeoutMs ?? 30_000;
+  let clockStart = performance.now();
+  const expire = () => {
+    timedOut = true;
+    ac.abort();
+  };
+  let timer = setTimeout(expire, remaining);
+  const pauseClock = () => {
+    clearTimeout(timer);
+    remaining -= performance.now() - clockStart;
+  };
+  const resumeClock = () => {
+    clockStart = performance.now();
+    timer = setTimeout(expire, Math.max(0, remaining));
+  };
+  const onAbort = () => ac.abort();
+  o.signal?.addEventListener("abort", onAbort);
+  const signal = ac.signal;
 
   let ctx: BrowserContext | undefined;
   let page: Page | undefined;
@@ -240,6 +259,12 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
 
     // ---- resume: rebuild page state without repeating completed actions
     if (prior) {
+      if (prior.sessionId !== o.sessionId)
+        throw new Stop(
+          "paused",
+          "resume-mismatch",
+          "checkpoint was taken in a different app session; its side effects cannot be checked here",
+        );
       if (prior.lastUrl) await page.goto(new URL(prior.lastUrl, o.origin).href);
       for (const k of prior.localSince) {
         const s = w.steps.find((x) => x.key === k)!;
@@ -261,7 +286,8 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
       if (prior.inFlight) {
         const s = w.steps.find((x) => x.key === prior.inFlight)!;
         const held = await verify(page, s.expect, o.inputs, undefined, 1500, signal);
-        if (!held.ok)
+        // An expectation that already held before the action proves nothing about the action.
+        if (!held.ok || prior.inFlightPreHeld !== false)
           throw new Stop(
             "paused",
             "uncertain-side-effect",
@@ -269,6 +295,7 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
           );
         ck.completed.push(s.key);
         ck.inFlight = undefined;
+        ck.inFlightPreHeld = undefined;
         persist();
         steps.push({ key: s.key, tool: s.tool, skipped: true, ms: 0 });
         log.emit({ type: "step.skipped", stepKey: s.key, reason: "effect already present after resume" });
@@ -313,6 +340,10 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
         if (r.status === "not-found") throw new Stop("paused", "target-not-found", r.detail);
         if (r.status === "planner-invalid") throw new Stop("paused", "planner-invalid", r.detail);
         rec.rule = r.option && r.option.rule !== "exact" ? r.option.rule : r.rule;
+        if (r.option) {
+          rec.controlRule = r.rule;
+          rec.optionRule = r.option.rule;
+        }
         rec.attempt = Math.max(r.attempt, r.option?.attempt ?? 0);
         rec.name = r.name;
         rec.option = r.option?.label;
@@ -326,8 +357,18 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
         }
 
         if (step.consequential) {
-          await approve(page, step, r.locator, r.rule, r.attempt, r.name, ctxInfo.href);
+          await approve(
+            page,
+            step,
+            r.locator,
+            [r.rule, ...(r.option ? [r.option.rule] : [])],
+            rec.attempt,
+            r.name,
+            ctxInfo.href,
+            r.option?.label,
+          );
           ck.inFlight = step.key;
+          ck.inFlightPreHeld = (await verify(page, step.expect, o.inputs, undefined, 0, signal)).ok;
           persist();
         }
         await log.span("action", step.key, () => act(page!, step, r.locator, o.inputs, r.option?.label));
@@ -359,6 +400,7 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
       steps.push(rec);
       ck.completed.push(step.key);
       ck.inFlight = undefined;
+      ck.inFlightPreHeld = undefined;
       if (changesUrl) {
         const u = new URL(page.url());
         ck.lastUrl = u.pathname + u.search;
@@ -419,8 +461,21 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
   log.emit({ type: "run.end", outcome, reason, stepKey: result.stepKey, data: { detail, ms: result.ms } });
   return result;
 
-  async function approve(pg: Page, step: Step, loc: Locator, rule: Rule, attempt: number, name: string, href?: string) {
-    const target = `${step.target!.role}|${name}|${href ?? ""}`;
+  async function approve(
+    pg: Page,
+    step: Step,
+    loc: Locator,
+    rules: Rule[],
+    attempt: number,
+    name: string,
+    href?: string,
+    option?: string,
+  ) {
+    // The approval is bound to the control, its row scope and the chosen option, not just the label.
+    const t = step.target!;
+    const row = (t.row ?? []).map((c) => fill(c, o.inputs)).join(",");
+    const target = [t.role, name, href ?? "", row, option ?? ""].join("|");
+    const rule = rules.find((x) => x !== "exact") ?? "exact";
     const revision = await pageRevision(pg);
     const fields = await loc.evaluate((el) => {
       const f = el.closest("form");
@@ -444,25 +499,48 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
       shotFile = join(dir, `approval-${step.key}.png`);
       await pg.screenshot({ path: shotFile }).catch(() => (shotFile = undefined));
     }
-    const req = {
-      approvalId: newApprovalId(),
-      runId,
-      stepKey: step.key,
-      revision,
-      target,
-      action: { tool: step.tool, role: step.target!.role, name },
-      evidence: {
-        rule,
-        attempt,
-        url: new URL(pg.url()).pathname + new URL(pg.url()).search,
-        heading,
-        screenshot: shotFile?.split("/").pop(),
+    // Redact sensitive input values before the request leaves the runner (console API, logs).
+    const req = sanitize(
+      {
+        approvalId: newApprovalId(),
+        runId,
+        stepKey: step.key,
+        revision,
+        target,
+        action: { tool: step.tool, role: step.target!.role, name },
+        evidence: {
+          rule,
+          rules,
+          attempt,
+          url: new URL(pg.url()).pathname + new URL(pg.url()).search,
+          heading,
+          screenshot: shotFile?.split("/").pop(),
+        },
+        changedFields: fields,
+        createdAt: new Date().toISOString(),
       },
-      changedFields: fields,
-      createdAt: new Date().toISOString(),
-    };
+      secrets,
+    ) as ApprovalRequest;
     log.emit({ type: "approval.request", stepKey: step.key, data: req as unknown as Record<string, unknown> });
-    const d = await approver.request(req, signal);
+    pauseClock();
+    const waitAc = new AbortController();
+    const relay = () => waitAc.abort();
+    signal.addEventListener("abort", relay, { once: true });
+    const approvalTimer = setTimeout(
+      () => {
+        timedOut = true;
+        ac.abort();
+      },
+      o.approvalTimeoutMs ?? 15 * 60_000,
+    );
+    let d;
+    try {
+      d = await approver.request(req, waitAc.signal);
+    } finally {
+      clearTimeout(approvalTimer);
+      signal.removeEventListener("abort", relay);
+      if (!signal.aborted) resumeClock();
+    }
     log.emit({
       type: "approval.decision",
       stepKey: step.key,
@@ -479,7 +557,7 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
       d.approvalId !== req.approvalId ||
       d.runId !== runId ||
       d.stepKey !== step.key ||
-      d.target !== target ||
+      d.target !== req.target ||
       d.revision !== revision ||
       now !== revision
     )

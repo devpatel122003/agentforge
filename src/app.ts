@@ -1,9 +1,10 @@
 /** Shared wiring for the CLI and the local server. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import type { Browser } from "playwright";
 import { goals, type Goal } from "./goals.js";
-import { startPortal, type Portal, type Variant } from "./portal/server.js";
+import { startPortal, type Portal, type SessionState, type Variant } from "./portal/server.js";
 import { launchBrowser } from "./runner/browser.js";
 import { Registry } from "./workflow/registry.js";
 import { recordGoal } from "./recorder.js";
@@ -114,7 +115,28 @@ export async function executeRun(
     simulator: true,
     ...(d ? { duplicate: d.kind === "row" ? { kind: "row" as const, key: d.key } : d } : {}),
   };
-  const sessionId = env.portal.createSession(sessionSpec);
+  const runId = o.runId ?? randomUUID();
+  if (!/^[\w-]+$/.test(runId)) throw new Error("bad run id");
+  const runDir = join(env.dataDir, "runs", runId);
+  mkdirSync(runDir, { recursive: true });
+  const sessionFile = join(runDir, "portal-session.json");
+  // The simulator keeps app state in memory. Its fictional session state is saved after every action
+  // so a resumed run continues in the same app session, with the earlier run's effects in place.
+  let sessionId: string;
+  if (o.resume) {
+    if (!existsSync(sessionFile)) throw new Error("no saved app session for run " + runId);
+    const saved = JSON.parse(readFileSync(sessionFile, "utf8")) as SessionState;
+    env.portal.restoreSession(saved);
+    sessionId = saved.id;
+  } else {
+    sessionId = env.portal.createSession(sessionSpec);
+    writeFileSync(join(runDir, "spec.json"), JSON.stringify({ spec, sessionSpec }, null, 2));
+  }
+  const saveSession = () => {
+    const st = env.portal.state(sessionId);
+    if (st) writeFileSync(sessionFile, JSON.stringify(st));
+  };
+  saveSession();
   try {
     const result = await runWorkflow({
       workflow: w,
@@ -127,12 +149,16 @@ export async function executeRun(
       approver: o.approver,
       simulator: true,
       dir: join(env.dataDir, "runs"),
-      runId: o.runId,
+      runId,
       maxScreenshots: 12,
       signal: o.signal,
       onEvent: o.onEvent,
       resume: o.resume,
       ...o.extra,
+      afterAction: async (step) => {
+        saveSession();
+        await o.extra?.afterAction?.(step);
+      },
     });
     const g = goal
       ? grade(goal, spec.variant, await fetchState(env.portal.graderOrigin, sessionId), result)
@@ -147,8 +173,17 @@ export async function executeRun(
     writeFileSync(join(env.dataDir, "runs", result.runId, "meta.json"), JSON.stringify(meta, null, 2));
     return meta;
   } finally {
+    saveSession();
     env.portal.dropSession(sessionId);
   }
+}
+
+/** The spec of a run that may not have finished (no meta.json yet), for `resume`. */
+export function readRunSpec(dataDir: string, runId: string): RunSpec {
+  if (!/^[\w-]+$/.test(runId)) throw new Error("bad run id");
+  const f = join(dataDir, "runs", runId, "spec.json");
+  if (existsSync(f)) return (JSON.parse(readFileSync(f, "utf8")) as { spec: RunSpec }).spec;
+  return readMeta(dataDir, runId).spec;
 }
 
 export function readMeta(dataDir: string, runId: string): RunMeta {

@@ -61,7 +61,7 @@ export function grade(goal: Goal, variant: Variant, st: SessionState, r: Pick<Ru
     const acted =
       dupViewed ||
       st.mutations.length > 0 ||
-      (d.kind === "row" ? st.views.some((v) => v.rid === d.rid) : ok.some((v) => matches(g.final, v)));
+      (d.kind === "row" ? st.views.some((v) => v.rid === d.rid) : st.views.some((v) => "dupc" in v.query));
     if (acted) notes.push("acted on an ambiguous target");
     return {
       expected: "pause",

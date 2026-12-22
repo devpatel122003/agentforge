@@ -57,6 +57,14 @@ export const step = z
       ctx.addIssue({ code: "custom", message: s.tool + " needs a target" });
     if (["fill", "select"].includes(s.tool) && s.value === undefined)
       ctx.addIssue({ code: "custom", message: s.tool + " needs a value" });
+    // Every action is verified afterwards, so it must say what to check. An empty expectation
+    // would pass immediately and hide a click that did nothing (or the wrong thing).
+    const e = s.expect;
+    const has = (x: z.infer<typeof expectation>) => !!(x.path || x.heading || x.text?.length || x.value !== undefined);
+    if (["click", "fill", "select"].includes(s.tool) && !has(e))
+      ctx.addIssue({ code: "custom", message: s.tool + " needs at least one expectation" });
+    if (s.consequential && !(e.path || e.heading || e.text?.length))
+      ctx.addIssue({ code: "custom", message: "a consequential step needs a path, heading or text expectation" });
   });
 
 export const workflowV2 = z

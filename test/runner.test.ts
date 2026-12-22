@@ -212,7 +212,7 @@ describe("approval broker", () => {
       revision: "rev",
       target: "t",
       action: { tool: "click", role: "button", name: "x" },
-      evidence: { rule: "exact", attempt: 0, url: "/", heading: "" },
+      evidence: { rule: "exact", rules: ["exact"], attempt: 0, url: "/", heading: "" },
       changedFields: [],
       createdAt: "",
     };

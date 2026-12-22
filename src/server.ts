@@ -98,7 +98,7 @@ export async function serve(o: { port: number; dataDir: string; workers: number;
       if (!okHost) return send(res, 421, { error: "local console only" });
       if (req.method === "POST") {
         const origin = req.headers.origin;
-        if (origin && !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin))
+        if (origin && !new RegExp(`^http://(127\\.0\\.0\\.1|localhost):${o.port}$`).test(origin))
           return send(res, 403, { error: "cross-origin request refused" });
         if (!(req.headers["content-type"] ?? "").startsWith("application/json"))
           return send(res, 415, { error: "json only" });
@@ -248,8 +248,9 @@ export async function serve(o: { port: number; dataDir: string; workers: number;
     if (req.method === "GET" && m) {
       const f = join(env.dataDir, "runs", m[1], m[2]);
       if (!existsSync(f)) return send(res, 404, { error: "no such file" });
+      const png = readFileSync(f);
       res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" });
-      return res.end(readFileSync(f));
+      return res.end(png);
     }
     send(res, 404, { error: "not found" });
   }
@@ -299,13 +300,14 @@ function send(res: ServerResponse, status: number, v: unknown) {
   res.end(JSON.stringify(v));
 }
 function file(res: ServerResponse, name: string, type: string) {
+  const content = readFileSync(join(pub, name));
   res.writeHead(200, {
     "content-type": type,
     "cache-control": "no-store",
     "content-security-policy":
       "default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'",
   });
-  res.end(readFileSync(join(pub, name)));
+  res.end(content);
 }
 function body(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {

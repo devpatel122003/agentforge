@@ -67,6 +67,11 @@ export interface Portal {
   graderOrigin: string;
   /** In-process helpers for the harness (equivalent to the admin HTTP API). */
   createSession(spec: SessionSpec): string;
+  /**
+   * Recreate a session from a saved state (same id, same spec, recorded mutations re-applied to fresh data).
+   * The simulator keeps sessions in memory, so this is how a resumed run sees the effects of the interrupted one.
+   */
+  restoreSession(saved: SessionState): void;
   state(id: string): SessionState | undefined;
   dropSession(id: string): void;
   close(): Promise<void>;
@@ -78,12 +83,11 @@ export async function startPortal(
   const sessions = new Map<string, Session>();
   const maxSessions = opts.maxSessions ?? 5000;
 
-  function createSession(spec: SessionSpec): string {
+  function createSession(spec: SessionSpec, id: string = randomUUID()): string {
     if (sessions.size >= maxSessions) {
       const oldest = [...sessions.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
       sessions.delete(oldest.id);
     }
-    const id = randomUUID();
     const set = spec.labels ?? (spec.variant === "renamed" ? "eval" : "base");
     const data = dataset(spec.layout);
     if (spec.fault?.kind === "missing" && spec.fault.key) {
@@ -167,7 +171,15 @@ export async function startPortal(
   return {
     origin,
     graderOrigin,
-    createSession,
+    createSession: (spec) => createSession(spec),
+    restoreSession: (saved) => {
+      if (!/^[\w-]+$/.test(saved.id)) throw new Error("bad session id");
+      createSession(saved.spec, saved.id);
+      const s = sessions.get(saved.id)!;
+      s.views = saved.views.slice();
+      s.mutations = saved.mutations.slice();
+      for (const m of s.mutations) if (m.executed && !m.dup) applyEffect(s, m);
+    },
     state: (id) => {
       const s = sessions.get(id);
       return s && publicState(s);
@@ -252,7 +264,14 @@ function dupControl(s: Session, parts: string[], keys: readonly LabelKey[]): str
   const d = s.spec.duplicate;
   if (s.spec.variant !== "duplicate" || d?.kind !== "control") return parts;
   const i = keys.indexOf(d.label);
-  return i < 0 ? parts : [...parts, parts[i]];
+  if (i < 0) return parts;
+  // Both copies carry a "dupc" marker so the grader can tell that a duplicated control was used,
+  // whichever copy was clicked. The marker is never shown and only exists in the duplicate variant.
+  const mark = (html: string, n: number) =>
+    html
+      .replace(/<a href="([^"]*)"/, (_, h: string) => `<a href="${h}${h.includes("?") ? "&amp;" : "?"}dupc=${n}"`)
+      .replace(/<button type="submit">/, `<button type="submit" name="dupc" value="${n}">`);
+  return [...parts.slice(0, i), mark(parts[i], 0), ...parts.slice(i + 1), mark(parts[i], 1)];
 }
 
 function reorderCols<T>(s: Session, cols: T[]): T[] {
@@ -628,6 +647,22 @@ function notFound(s: Session): Out {
   return { status: 404, html: page(s, "Not found", "<h1>Not found</h1>") };
 }
 
+function applyEffect(s: Session, { kind, rid, fields }: Pick<Mutation, "kind" | "rid" | "fields">) {
+  if (kind === "adjust") {
+    const x = s.data.items.find((i) => i.rid === rid);
+    const qty = Number(fields.qty);
+    if (x && Number.isFinite(qty)) {
+      x.onHand += qty;
+      x.movements.push({ date: "2026-12-01", delta: qty, note: fields.reason ?? "" });
+    }
+  }
+  if (kind === "assign" || kind === "resolve") {
+    const x = s.data.tickets.find((i) => i.rid === rid);
+    if (x && kind === "assign") x.assignee = "You";
+    if (x && kind === "resolve") x.status = "resolved";
+  }
+}
+
 function handlePost(s: Session, url: URL, raw: string): Out {
   const m = /^\/(invoices|inventory|tickets)\/r\/(dup-)?(\w+)\/(remind|adjust|assign|resolve)$/.exec(url.pathname);
   if (!m) return notFound(s);
@@ -643,18 +678,6 @@ function handlePost(s: Session, url: URL, raw: string): Out {
       html: page(s, "Blocked", "<h1>Action disabled</h1><p>Consequential actions only run in the simulator.</p>"),
     };
   }
-  if (kind === "adjust") {
-    const x = s.data.items.find((i) => i.rid === rid);
-    const qty = Number(fields.qty);
-    if (x && Number.isFinite(qty)) {
-      x.onHand += qty;
-      x.movements.push({ date: "2026-12-01", delta: qty, note: fields.reason ?? "" });
-    }
-  }
-  if (kind === "assign" || kind === "resolve") {
-    const x = s.data.tickets.find((i) => i.rid === rid);
-    if (x && kind === "assign") x.assignee = "You";
-    if (x && kind === "resolve") x.status = "resolved";
-  }
+  applyEffect(s, { kind, rid, fields });
   return { status: 303, redirect: `/${m[1]}/r/${m[2] ?? ""}${rid}?done=${kind}` };
 }

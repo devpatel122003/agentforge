@@ -18,6 +18,8 @@ export const checkpointSchema = z.object({
   localSince: z.array(z.string()),
   /** A consequential step that was started but not verified. */
   inFlight: z.string().optional(),
+  /** Whether the in-flight step's expectation already held before it acted. If so, it cannot confirm the effect on resume. */
+  inFlightPreHeld: z.boolean().optional(),
   updatedAt: z.string(),
 });
 export type Checkpoint = z.infer<typeof checkpointSchema>;

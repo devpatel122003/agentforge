@@ -18,7 +18,16 @@ import { goals } from "./goals.js";
 import { variants, type Variant } from "./portal/server.js";
 import { strategies, type Strategy } from "./runner/resolve.js";
 import { denyAll, simulatorAutoApprove } from "./runner/approvals.js";
-import { ensureRecorded, executeRun, makePlanner, openEnv, readMeta, saveRepair, type RunMeta } from "./app.js";
+import {
+  ensureRecorded,
+  executeRun,
+  makePlanner,
+  openEnv,
+  readMeta,
+  readRunSpec,
+  saveRepair,
+  type RunMeta,
+} from "./app.js";
 import { Registry } from "./workflow/registry.js";
 import { join } from "node:path";
 
@@ -150,8 +159,8 @@ async function main() {
         console.log(`proposed repair available: npx tsx src/cli.ts repair ${m.result.runId}`);
       console.log(`events: ${join(data, "runs", m.result.runId, "events.jsonl")}`);
     } else if (cmd === "resume") {
-      const prev = readMeta(data, rest[0] ?? "");
-      const m = await executeRun(env, prev.spec, { planner, approver, runId: prev.result.runId, resume: true });
+      const runId = rest[0] ?? "";
+      const m = await executeRun(env, readRunSpec(data, runId), { planner, approver, runId, resume: true });
       print([summary(m)]);
       if (m.result.detail) console.log("detail:", m.result.detail);
     } else if (cmd === "demo") {

@@ -83,7 +83,12 @@ for (const g of sel.goals)
     for (const l of sel.layouts)
       for (let rep = 0; rep < sel.reps; rep++) groups.push({ goal: g, variant: v, layout: l, rep, order: [] });
 const shuffled = shuffle(groups, rng(seed));
-shuffled.forEach((g, i) => (g.order = strategies.map((_, k) => strategies[(i + k) % strategies.length])));
+// All 6 orders of the 3 strategies, cycled over the shuffled groups, so each strategy runs
+// first, second and third about equally often (exactly when the group count is a multiple of 6).
+const perms = (xs: Strategy[]): Strategy[][] =>
+  xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
+const orders = perms([...strategies]);
+shuffled.forEach((g, i) => (g.order = orders[i % orders.length]));
 
 const meta = {
   schema: "agentforge.bench/v1",
@@ -149,7 +154,8 @@ try {
     await recBrowser.close();
   }
   const queue = shuffled.slice();
-  await Promise.all(
+  // allSettled: if one worker throws, the others finish their current case before the portal closes.
+  const settled = await Promise.allSettled(
     Array.from({ length: workers }, async (_, wi) => {
       const browser = await launchBrowser();
       try {
@@ -185,6 +191,8 @@ try {
       }
     }),
   );
+  const failed = settled.find((x) => x.status === "rejected");
+  if (failed) throw (failed as PromiseRejectedResult).reason;
 } finally {
   await portal.close();
   rmSync(regDir, { recursive: true, force: true });

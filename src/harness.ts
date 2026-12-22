@@ -80,7 +80,8 @@ export async function runCase(
       outcome: result.outcome,
       reason: result.reason,
       stepKey: result.stepKey,
-      rules: result.steps.map((s) => s.rule ?? "-").join(","),
+      // One entry per step; a select lists "controlRule/optionRule".
+      rules: result.steps.map((s) => (s.optionRule ? `${s.controlRule}/${s.optionRule}` : (s.rule ?? "-"))).join(","),
       maxAttempt: Math.max(0, ...result.steps.map((s) => s.attempt ?? 0)),
       modelCalls: result.modelCalls,
       planner: result.planner.name,

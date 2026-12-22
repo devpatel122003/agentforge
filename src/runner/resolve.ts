@@ -156,7 +156,16 @@ export async function resolveTarget(c: ResolveCtx): Promise<Resolution> {
         detail: `${again.length} rows match ${cells.join(" / ")}`,
       };
     if (!again.length) return { status: "not-found", attempt: 0, detail: "row disappeared" };
-    scope = page.getByRole("row").nth(again[0]);
+    // Scope by the row's own cell text, not its position, so a re-render that moves rows
+    // cannot redirect the click to a different record. Strict mode rejects >1 match at use.
+    let rowLoc = page.getByRole("row");
+    for (const cell of cells) rowLoc = rowLoc.filter({ hasText: cell });
+    const nRow = await rowLoc.count();
+    if (nRow !== 1)
+      return nRow
+        ? { status: "ambiguous", rule: "row-context", attempt: 0, detail: `${nRow} rows contain ${cells.join(" / ")}` }
+        : { status: "not-found", attempt: 0, detail: "row disappeared" };
+    scope = rowLoc;
     scopeDesc = "row " + cells.join(" / ");
     scoped = true;
   } else if (t.landmark) {
@@ -217,13 +226,29 @@ async function resolveControl(
 
   type Try = () => Promise<Resolution | "inconclusive">;
   const alias: Try = async () => {
+    // Check every alias, not just the first that matches: two aliases that point at two
+    // different controls are ambiguous.
+    const hits: { l: Locator; a: string }[] = [];
     for (const a of aliasesFor(name)) {
       const l = byName(a);
       const n = await l.count();
-      if (n === 1) return found(l, a, "alias", 0);
       if (n > 1) return { status: "ambiguous", rule: "alias", attempt: 0, detail: `${n} matches for alias "${a}"` };
+      if (n === 1) hits.push({ l, a });
     }
-    return "inconclusive";
+    if (!hits.length) return "inconclusive";
+    const first = await hits[0].l.elementHandle();
+    for (const h of hits.slice(1)) {
+      const same = await h.l.evaluate((el, f) => el === f, first);
+      if (!same)
+        return {
+          status: "ambiguous",
+          rule: "alias",
+          attempt: 0,
+          detail: `aliases "${hits[0].a}" and "${h.a}" match different ${role}s`,
+        };
+    }
+    await first?.dispose();
+    return found(hits[0].l, hits[0].a, "alias", 0);
   };
   const href: Try = async () => {
     if (role !== "link" || !t.href) return "inconclusive";

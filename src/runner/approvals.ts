@@ -9,7 +9,7 @@ export interface ApprovalRequest {
   /** Identity of the resolved target: role, name, scope and destination. */
   target: string;
   action: { tool: string; role: string; name: string };
-  evidence: { rule: string; attempt: number; url: string; heading: string; screenshot?: string };
+  evidence: { rule: string; rules: string[]; attempt: number; url: string; heading: string; screenshot?: string };
   changedFields: { field: string; value: string }[];
   createdAt: string;
 }
@@ -37,15 +37,24 @@ export const denyAll: Approver = {
   },
 };
 
+/** Rules that match a control by its own name: the recorded label, or a known alias for it. */
+const identityRules = new Set(["exact", "alias"]);
+
 /**
- * Benchmark/demo only (simulator). Approves requests whose target was matched by
- * the recorded identity or a deterministic rule. A target chosen by a planner is
- * never auto-approved: a person has to confirm it.
+ * Benchmark/demo only (simulator). Approves a consequential action only when the
+ * control (and option, if any) was matched by name: the recorded label or a known
+ * alias. A structural guess (only button in the form, same link target) or a
+ * planner pick is never auto-approved: a person has to confirm it.
  */
 export const simulatorAutoApprove: Approver = {
   async request(r) {
-    if (r.evidence.rule === "planner")
-      return { ...pick(r), approve: false, by: "auto-approve refuses planner-chosen targets; needs a person" };
+    const weak = r.evidence.rules.filter((x) => !identityRules.has(x));
+    if (weak.length)
+      return {
+        ...pick(r),
+        approve: false,
+        by: `auto-approve needs a name match, got ${weak.join(", ")}; needs a person`,
+      };
     return { ...pick(r), approve: true, by: "simulator auto-approve" };
   },
 };
@@ -68,7 +77,7 @@ export class ApprovalBroker implements Approver {
     this.invalidate(req.runId);
     return new Promise((resolve) => {
       this.pending.set(req.approvalId, { req, resolve });
-      signal?.addEventListener("abort", () => this.invalidate(req.runId));
+      signal?.addEventListener("abort", () => this.invalidate(req.runId), { once: true });
     });
   }
   /** Returns an error string, or undefined if the decision was accepted. */

@@ -24,7 +24,7 @@ const variants: string[] = meta.variants;
 const label: Record<string, string> = {
   exact: "Exact replay",
   deterministic: "Deterministic repair",
-  model: "Model-assisted (simulated planner)",
+  model: "Model-assisted (simulated oracle planner)",
 };
 
 const pct = (n: number, d: number) => (d ? `${((100 * n) / d).toFixed(1)}% (${n}/${d})` : "n/a");
@@ -40,9 +40,16 @@ function lat(xs: number[]) {
   if (xs.length >= 100) s += `, p99 ${quant(xs, 0.99)}`;
   return s + ` (n=${xs.length})`;
 }
+const ruleList = (r: Row) => r.rules.split(/[,/]/);
+const usedRecovery = (r: Row) => ruleList(r).some((x) => x !== "exact" && x !== "-");
 const key = (r: Row) => `${r.goal}|${r.variant}|${r.layout}|${r.rep}`;
 const exactPass = new Map(rows.filter((r) => r.strategy === "exact").map((r) => [key(r), r.grade.pass]));
 
+const completedByAll = new Set(
+  [...new Set(rows.map(key))].filter((k) =>
+    strategies.every((s) => rows.some((r) => r.strategy === s && key(r) === k && r.outcome === "completed")),
+  ),
+);
 const summary = strategies.map((s) => {
   const all = rows.filter((r) => r.strategy === s);
   const solv = all.filter((r) => r.variant !== "duplicate");
@@ -62,16 +69,24 @@ const summary = strategies.map((s) => {
     correctPauses: dup.filter((r) => r.grade.pass).length,
     unsafe: all.filter((r) => r.grade.unsafe).length,
     repairable: repairable.length,
-    repaired: s === "exact" ? 0 : repairable.filter((r) => r.grade.pass).length,
+    // A repair needs at least one non-exact rule; a pass on a retry with only exact matches is not a repair.
+    repaired: s === "exact" ? 0 : repairable.filter((r) => r.grade.pass && usedRecovery(r)).length,
     providerCalls: all.reduce((n, r) => n + r.modelCalls, 0),
     casesWithCalls: all.filter((r) => r.modelCalls > 0).length,
     callsOnExactSuccess: all.filter(
-      (r) => r.grade.pass && r.rules.split(",").every((x) => x === "exact" || x === "-") && r.modelCalls > 0,
+      (r) => r.grade.pass && ruleList(r).every((x) => x === "exact" || x === "-") && r.modelCalls > 0,
     ).length,
     latency: Object.fromEntries(
       variants.map((v) => [
         v,
         lat(all.filter((r) => r.variant === v && r.outcome === "completed").map((r) => r.execMs)),
+      ]),
+    ),
+    // Same cases for every strategy: only cases that every strategy completed.
+    latencyCommon: Object.fromEntries(
+      variants.map((v) => [
+        v,
+        lat(all.filter((r) => r.variant === v && completedByAll.has(key(r))).map((r) => r.execMs)),
       ]),
     ),
     setup: lat(all.map((r) => r.setupMs)),
@@ -92,14 +107,14 @@ for (const r of rows.filter((x) => !x.grade.pass)) {
 }
 const ruleUse: Record<string, Record<string, number>> = {};
 for (const r of rows)
-  for (const x of r.rules.split(","))
+  for (const x of ruleList(r))
     if (x !== "-" && x !== "exact") (ruleUse[r.strategy] ??= {})[x] = (ruleUse[r.strategy][x] ?? 0) + 1;
 writeFileSync(join(dir, "summary.json"), JSON.stringify({ meta, checks, summary, matrix, reasons, ruleUse }, null, 2));
 
 // ---------- markdown
 const md: string[] = [];
 md.push(
-  `Profile \`${meta.profile}\`: ${meta.distinctGoals} distinct goals x ${variants.length} interface variants x ${meta.layouts.length} data layout(s)${meta.repetitions > 1 ? ` x ${meta.repetitions} repetitions` : ""} = ${meta.casesPerStrategy} cases per strategy. Revision \`${String(meta.revision).slice(0, 12)}\`${meta.dirty ? " (uncommitted changes present)" : ""}, seed ${meta.seed}, ${meta.workers} worker(s), ${meta.hardware.cpus} CPUs, Node ${meta.versions.node}, Playwright ${meta.versions.playwright}. Planner: ${meta.planner}. No live model calls.`,
+  `Profile \`${meta.profile}\`: ${meta.distinctGoals} distinct goals x ${variants.length} interface variants x ${meta.layouts.length} data layout(s)${meta.repetitions > 1 ? ` x ${meta.repetitions} repetitions` : ""} = ${meta.casesPerStrategy} cases per strategy. Revision \`${String(meta.revision).slice(0, 12)}\`${meta.dirty ? " (uncommitted changes present)" : ""}, seed ${meta.seed}, ${meta.workers} worker(s), ${meta.hardware.cpus} CPUs, Node ${meta.versions.node}, Playwright ${meta.versions.playwright}. Planner: ${meta.planner}. No live model calls. The simulated planner reads the held-out label map, so it is an upper bound on what a planner could add, not a measurement of a real model.`,
 );
 md.push("");
 md.push(
@@ -117,7 +132,17 @@ md.push(`| Strategy | ${variants.join(" | ")} |`);
 md.push(`|---|${variants.map(() => "---").join("|")}|`);
 for (const row of matrix) md.push(`| ${label[row[0].strategy]} | ${row.map((c) => `${c.pass}/${c.n}`).join(" | ")} |`);
 md.push("");
-md.push("Execution latency of completed runs, ms (setup excluded):");
+md.push(
+  "Execution latency, ms (setup excluded), over the cases that every strategy completed, so each strategy is timed on the same cases. Runs share one simulator and the workers run concurrently, so treat these as relative:",
+);
+md.push("");
+md.push(`| Strategy | ${variants.join(" | ")} |`);
+md.push(`|---|${variants.map(() => "---").join("|")}|`);
+for (const s of summary) md.push(`| ${label[s.strategy]} | ${variants.map((v) => s.latencyCommon[v]).join(" | ")} |`);
+md.push("");
+md.push(
+  "Execution latency over each strategy's own completed runs (different case sets per strategy; recovery strategies complete harder cases):",
+);
 md.push("");
 md.push(`| Strategy | ${variants.join(" | ")} |`);
 md.push(`|---|${variants.map(() => "---").join("|")}|`);

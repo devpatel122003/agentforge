@@ -38,8 +38,9 @@ export function simulatedPlanner(mode: "oracle" | "wrong" | "malformed" | "slow"
       if (mode === "malformed") return { reply: { pick: "the second one", candidate: "1" } };
       if (mode === "slow")
         await new Promise((r, j) => {
-          const t = setTimeout(r, 5000);
-          signal?.addEventListener("abort", () => (clearTimeout(t), j(new Error("aborted"))));
+          const onAbort = () => (clearTimeout(t), j(new Error("aborted")));
+          const t = setTimeout(() => (signal?.removeEventListener("abort", onAbort), r(undefined)), 5000);
+          signal?.addEventListener("abort", onAbort, { once: true });
         });
       const rec = norm(req.recordedName);
       const wanted = new Set<string>();
