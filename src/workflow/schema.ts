@@ -77,7 +77,7 @@ export const workflowV2 = z
     id: slug,
     version: z.number().int().min(1),
     parent: z.object({ version: z.number().int().min(1), reason: z.string().max(300) }).optional(),
-    app: z.enum(["invoices", "inventory", "tickets", "legacy"]),
+    app: z.enum(["invoices", "inventory", "tickets", "legacy", "gitea"]),
     goal: z.string().max(300),
     /** Origin the workflow was recorded on. Replays may only target allowlisted origins. */
     origin: z.string().url(),

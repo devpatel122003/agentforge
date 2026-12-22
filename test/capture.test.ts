@@ -90,7 +90,7 @@ describe("capture from browser input", () => {
     expect(remind.expect.path).toContain("done=remind");
     // Interface wording is left out of the checks; record data is kept.
     expect(apply.expect.heading).toBeUndefined();
-    expect(open.expect.heading).toBe("Invoice INV-52");
+    expect(open.expect.heading).toBe("INV-52");
   });
 
   it("replays exactly on an unchanged page with a different layout", async () => {

@@ -27,6 +27,8 @@ export interface CapturedEvent {
   /** The control submits a form that posts: a consequential action. */
   post?: boolean;
   value?: string;
+  /** A password field: its value is never recorded. */
+  secret?: boolean;
   option?: { label: string; value: string };
 }
 
@@ -73,7 +75,7 @@ const pageRecorder = () => {
     if (el instanceof HTMLInputElement) {
       if (el.type === "number") return "spinbutton";
       if (["submit", "button", "reset"].includes(el.type)) return "button";
-      if (["text", "search", "email", "tel", "url", ""].includes(el.type)) return "textbox";
+      if (["text", "search", "email", "tel", "url", "password", ""].includes(el.type)) return "textbox";
     }
     return undefined;
   };
@@ -136,8 +138,16 @@ const pageRecorder = () => {
             ...context(el),
           });
       } else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-        if (r === "textbox" || r === "spinbutton")
-          send({ kind: "fill", role: r, name: name(el), value: el.value, ...context(el) });
+        if (r === "textbox" || r === "spinbutton") {
+          const secret = el instanceof HTMLInputElement && el.type === "password";
+          send({
+            kind: "fill",
+            role: r,
+            name: name(el),
+            ...(secret ? { secret } : { value: el.value }),
+            ...context(el),
+          });
+        }
       }
     },
     true,
@@ -161,10 +171,15 @@ interface PageState {
 /** An expectation from a page state: its address and main heading. */
 function expectFrom(st: PageState): Step["expect"] {
   const h = st.heading;
-  // The whole address, query included: an action that leaves the page where it was (a reminder
-  // that was not sent) must fail its check, and the query is what tells those apart.
-  const path =
-    st.search && esc(st.path + st.search).length < 190 ? `^${esc(st.path + st.search)}$` : `^${esc(st.path)}(\\?|$)`;
+  // Path segments that are only digits are record numbers a new record gets each time (/issues/7,
+  // then /issues/8 on the next run), so they match any number. Everything else is literal.
+  const p = st.path
+    .split("/")
+    .map((seg) => (/^\d+$/.test(seg) ? "\\d+" : esc(seg)))
+    .join("/");
+  // The query is included: an action that leaves the page where it was (a reminder that was not
+  // sent) must fail its check, and the query is what tells those apart.
+  const path = st.search && (p + esc(st.search)).length < 190 ? `^${p}${esc(st.search)}$` : `^${p}(\\?|$)`;
   return { path, ...(h && h.length <= 80 ? { heading: h } : {}) };
 }
 
@@ -206,9 +221,14 @@ export function toSteps(startPath: string, events: CapturedEvent[], states: Step
   // A heading is kept only when it names data the person worked with (a row they opened, a value
   // they typed), like "Invoice INV-52". Headings that are interface wording ("Invoices") change
   // when the page is renamed, and checking them would fail a run that did the right thing.
-  const data = events.flatMap((e) => [...(e.row ?? []), ...(e.kind === "fill" && e.value ? [e.value] : [])]);
-  const keepHeading = (x: Step["expect"]): Step["expect"] =>
-    x.heading && data.some((d) => d.length >= 2 && x.heading!.includes(d)) ? x : { ...x, heading: undefined };
+  const data = events.flatMap((e) => [
+    ...(e.row ?? []),
+    ...(e.kind === "fill" && e.value && !e.secret ? [e.value] : []),
+  ]);
+  const keepHeading = (x: Step["expect"]): Step["expect"] => {
+    const hit = data.filter((d) => d.length >= 2 && x.heading?.includes(d)).sort((a, b) => b.length - a.length)[0];
+    return { ...x, heading: hit };
+  };
   events.forEach((e, i) => {
     const target = {
       role: e.role,
@@ -218,16 +238,11 @@ export function toSteps(startPath: string, events: CapturedEvent[], states: Step
       ...(e.href ? { href: e.href } : {}),
       ...(e.submits ? { submits: e.submits } : {}),
     };
-    if (e.kind === "fill")
-      steps.push({
-        key: key(e.name),
-        tool: "fill",
-        target,
-        value: e.value ?? "",
-        expect: { value: e.value ?? "" },
-        consequential: false,
-      });
-    else if (e.kind === "select")
+    if (e.kind === "fill") {
+      // A password is never stored: the step takes it from the sensitive "password" input.
+      const v = e.secret ? "${password}" : (e.value ?? "");
+      steps.push({ key: key(e.name), tool: "fill", target, value: v, expect: { value: v }, consequential: false });
+    } else if (e.kind === "select")
       steps.push({
         key: key(e.name),
         tool: "select",
@@ -251,7 +266,8 @@ export function toSteps(startPath: string, events: CapturedEvent[], states: Step
 export interface CaptureOptions {
   browser: Browser;
   origin: string;
-  sessionId: string;
+  /** Simulator session cookie; leave out for other local apps. */
+  sessionId?: string;
   id: string;
   app: Workflow["app"];
   goal: string;
@@ -318,8 +334,38 @@ export async function captureWorkflow(o: CaptureOptions): Promise<Workflow> {
     app: o.app,
     goal: o.goal,
     origin: o.origin,
-    inputs: {},
+    inputs: events.some((e) => e.secret) ? { password: { type: "string", sensitive: true } } : {},
     steps: toSteps(o.startPath, events, states),
     recordedFrom: { layout: 0, labels: "base", at: new Date().toISOString(), how: "captured from browser input" },
+  });
+}
+
+/**
+ * Turn literal values typed while recording into workflow inputs, so the same workflow can run
+ * with new data: parametrize(w, { title: "Recorded title" }) replaces that text in step values and
+ * checks with ${title}.
+ */
+export function parametrize(w: Workflow, literals: Record<string, string>): Workflow {
+  const sub = (v: string | undefined) => {
+    if (v === undefined) return v;
+    for (const [k, lit] of Object.entries(literals)) v = v.split(lit).join("${" + k + "}");
+    return v;
+  };
+  return workflowV2.parse({
+    ...w,
+    inputs: {
+      ...w.inputs,
+      ...Object.fromEntries(Object.keys(literals).map((k) => [k, { type: "string", sensitive: false }])),
+    },
+    steps: w.steps.map((s) => ({
+      ...s,
+      value: sub(s.value),
+      expect: {
+        ...s.expect,
+        value: sub(s.expect.value),
+        heading: sub(s.expect.heading),
+        text: s.expect.text?.map((t) => sub(t)!),
+      },
+    })),
   });
 }
