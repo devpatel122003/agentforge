@@ -21,15 +21,16 @@ beforeAll(async () => {
     "invoice-next-page",
     "ticket-pending-queue",
     "stock-warehouse-filter",
+    "ticket-next-page",
   ]);
 }, 90_000);
 afterAll(async () => w?.close());
 
-async function run(id: string, variant: Variant, strategy: Strategy) {
+async function run(id: string, variant: Variant, strategy: Strategy, layout = 2) {
   const g = goal(id);
   const d = g.grade.duplicate;
   const sessionId = w.portal.createSession({
-    layout: 2,
+    layout,
     variant,
     simulator: true,
     duplicate: d.kind === "row" ? { kind: "row", key: d.key } : d,
@@ -181,4 +182,33 @@ describe("form that lost its name", () => {
       ).toBe(true);
     }
   }, 120_000);
+});
+
+describe("landmark that renders late", () => {
+  it("waits for the recorded landmark instead of settling on another one of the same role", async () => {
+    // Full benchmark at f726940: on the delayed page the header nav exists before the "Pagination"
+    // nav renders, and the landmark wait accepted any navigation landmark, so it ended in a few ms
+    // and "Next page" was once found by its link target instead of its name.
+    const g = goal("ticket-next-page");
+    const waits: number[] = [];
+    const sessionId = w.portal.createSession({ layout: 3, variant: "delayed", simulator: true });
+    const result = await runWorkflow({
+      workflow: w.registry.get(g.id),
+      inputs: g.inputs,
+      strategy: "deterministic",
+      browser: w.browser,
+      origin: w.portal.origin,
+      sessionId,
+      planner: simulatedPlanner(),
+      approver: simulatorAutoApprove,
+      simulator: true,
+      onEvent: (e) => {
+        if (e.type === "span" && e.reason === "browser-wait" && e.stepKey === "next") waits.push(Number(e.ms));
+      },
+    });
+    expect(result.outcome).toBe("completed");
+    expect(result.steps.find((s) => s.key === "next")?.rule).toBe("exact");
+    // The delayed page renders at least 300 ms late; the first wait is the landmark wait.
+    expect(waits[0]).toBeGreaterThanOrEqual(250);
+  }, 60_000);
 });

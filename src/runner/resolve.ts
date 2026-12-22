@@ -187,17 +187,21 @@ export async function resolveTarget(c: ResolveCtx): Promise<Resolution> {
     scopeDesc = "row " + cells.join(" / ");
     scoped = true;
   } else if (t.landmark) {
-    // Recovery strategies stop waiting for a landmark that never comes (a form that lost its name)
-    // once the page shows a form-level stand-in for the target, checked as in the exact wait below.
+    // Wait for the recorded landmark (or, for recovery strategies, an alias of its name), not for any
+    // landmark of that role: the header nav is there before a late "Pagination" nav renders. Recovery
+    // strategies stop waiting early once the page shows a stand-in for the target (a renamed
+    // landmark, or a form that lost its name), checked as in the exact wait below.
+    const lm = t.landmark;
+    const lmNames = [lm.name, ...(c.strategy === "exact" ? [] : aliasesFor(lm.name))];
     const t0 = Date.now();
     let checked = 0;
     await log.span("browser-wait", key, () =>
       poll(
         async () => {
-          if (await page.getByRole(t.landmark!.role).count()) return true;
+          for (const n of lmNames) if (await page.getByRole(lm.role, { name: n, exact: true }).count()) return true;
           if (c.strategy !== "exact" && Date.now() - t0 >= Math.min(300, c.waitMs) && Date.now() - checked >= 100) {
             checked = Date.now();
-            if (await hasStandIn(page, t, true)) return true;
+            if (await hasStandIn(page, t)) return true;
           }
           return undefined;
         },
@@ -296,7 +300,8 @@ async function resolveControl(
           if (n) return n;
           if (c.strategy !== "exact" && Date.now() - t0 >= settleMs && Date.now() - checkedStandIn >= 100) {
             checkedStandIn = Date.now();
-            if (await hasStandIn(scope, t, !scoped)) return 0;
+            // Count the name again: the page may have rendered between the count above and this check.
+            if (await hasStandIn(scope, t, !scoped)) return await exact.count();
           }
           return undefined;
         },
