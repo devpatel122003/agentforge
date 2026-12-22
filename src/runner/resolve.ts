@@ -205,10 +205,10 @@ export async function resolveTarget(c: ResolveCtx): Promise<Resolution> {
 
 /** A control in scope with the recorded destination, whatever its name. Read-only. */
 async function hasStandIn(scope: Scope, t: NonNullable<Step["target"]>): Promise<boolean> {
-  const { href, submits, optionValue } = t;
-  if (!href && !submits && !optionValue) return false;
+  const { href, submits, optionValue, field } = t;
+  if (!href && !submits && !optionValue && !field) return false;
   return scope
-    .locator("a[href], button, input[type=submit], select")
+    .locator("a[href], button, input, select, textarea")
     .evaluateAll(
       (els, w) =>
         els.some((el) => {
@@ -224,9 +224,16 @@ async function hasStandIn(scope: Scope, t: NonNullable<Step["target"]>): Promise
             return el.type === "submit" && path(el.formAction || el.form.action) === w.submits;
           if (w.optionValue && el instanceof HTMLSelectElement)
             return [...el.options].some((o) => o.value === w.optionValue);
+          if (
+            w.field &&
+            ((el instanceof HTMLInputElement && !["submit", "button", "reset", "hidden"].includes(el.type)) ||
+              el instanceof HTMLSelectElement ||
+              el instanceof HTMLTextAreaElement)
+          )
+            return el.getAttribute("name") === w.field;
           return false;
         }),
-      { href, submits, optionValue },
+      { href, submits, optionValue, field },
     )
     .catch(() => false);
 }
@@ -254,7 +261,7 @@ async function resolveControl(
   // ---- attempt 0: exact replay (waits for delayed rendering, bounded)
   // Recovery strategies stop waiting for the recorded name early only when the page already shows
   // a stand-in: a control with the recorded destination (same link target, same form submit path,
-  // same option value) under another name. That is what a rename looks like. A control that is
+  // same option value, same form field name) under another name. That is what a rename looks like. A control that is
   // just late has no stand-in yet, so the full wait applies, as it does for exact replay.
   if (t.inMenu) await openMenus(scope);
   const exact = byName(name);
@@ -534,9 +541,12 @@ async function resolveOption(
 }
 
 /** Context captured from a resolved element: its landmark and link destination. */
-export async function capture(
-  l: Locator,
-): Promise<{ landmark?: { role: "form" | "navigation" | "table"; name: string }; href?: string; submits?: string }> {
+export async function capture(l: Locator): Promise<{
+  landmark?: { role: "form" | "navigation" | "table"; name: string };
+  href?: string;
+  submits?: string;
+  field?: string;
+}> {
   return l.evaluate((el) => {
     const lm = el.closest("form[aria-label], nav[aria-label], table[aria-label]");
     const role = lm
@@ -553,10 +563,16 @@ export async function capture(
       const u = new URL(el.formAction || el.form.action, location.href);
       submits = u.origin === location.origin ? u.pathname : u.href;
     }
+    // The name a text box or select submits its value under: stable across label changes.
+    const field =
+      el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement
+        ? el.getAttribute("name") || undefined
+        : undefined;
     return {
       ...(lm && role ? { landmark: { role, name: lm.getAttribute("aria-label")! } } : {}),
       ...(href ? { href } : {}),
       ...(submits ? { submits } : {}),
+      ...(field ? { field } : {}),
     };
   });
 }

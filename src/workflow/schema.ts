@@ -25,6 +25,8 @@ export const target = z
     href: z.string().max(300).optional(),
     /** Path a submit button sends its form to, recorded so a recovered button can be checked against it. */
     submits: z.string().max(300).optional(),
+    /** Form field name a text box or select submits under (its name attribute), e.g. "customer". */
+    field: z.string().max(100).optional(),
     /** The control sits inside a collapsed menu: open menus in scope before the exact match. */
     inMenu: z.boolean().optional(),
   })

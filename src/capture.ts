@@ -24,6 +24,8 @@ export interface CapturedEvent {
   landmark?: { role: "form" | "navigation" | "table"; name: string };
   href?: string;
   submits?: string;
+  /** Form field name of a text box or select. */
+  field?: string;
   /** The control submits a form that posts: a consequential action. */
   post?: boolean;
   value?: string;
@@ -102,6 +104,13 @@ const pageRecorder = () => {
       const u = new URL(el.href, location.href);
       out.href = u.origin === location.origin ? u.pathname + u.search : u.href;
     }
+    if (
+      ((el instanceof HTMLInputElement && !["submit", "button", "reset", "hidden"].includes(el.type)) ||
+        el instanceof HTMLSelectElement ||
+        el instanceof HTMLTextAreaElement) &&
+      el.getAttribute("name")
+    )
+      out.field = el.getAttribute("name");
     if (el instanceof HTMLButtonElement && el.type === "submit" && el.form) {
       const u = new URL(el.formAction || el.form.action, location.href);
       out.submits = u.origin === location.origin ? u.pathname : u.href;
@@ -237,6 +246,7 @@ export function toSteps(startPath: string, events: CapturedEvent[], states: Step
       ...(e.landmark && !e.row ? { landmark: e.landmark } : {}),
       ...(e.href ? { href: e.href } : {}),
       ...(e.submits ? { submits: e.submits } : {}),
+      ...(e.field ? { field: e.field } : {}),
     };
     if (e.kind === "fill") {
       // A password is never stored: the step takes it from the sensitive "password" input.

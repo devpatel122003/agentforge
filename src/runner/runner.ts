@@ -105,6 +105,7 @@ export interface RunOptions {
       landmark?: { role: "form" | "navigation" | "table"; name: string };
       href?: string;
       submits?: string;
+      field?: string;
     },
   ) => void;
   /** Test hook: runs after a step's action and before its verification. */
@@ -682,7 +683,12 @@ function repairStep(
   step: Step,
   name: string,
   option: { label: string; value: string } | undefined,
-  info: { landmark?: { role: "form" | "navigation" | "table"; name: string }; href?: string; submits?: string },
+  info: {
+    landmark?: { role: "form" | "navigation" | "table"; name: string };
+    href?: string;
+    submits?: string;
+    field?: string;
+  },
   inputs: Record<string, string>,
   rule: Rule,
 ): Step {
@@ -702,6 +708,7 @@ function repairStep(
       ...(info.landmark && !t.row ? { landmark: info.landmark } : {}),
       ...(info.href && !/^[a-z]+:/i.test(info.href) ? { href: info.href } : {}),
       ...(info.submits && !/^[a-z]+:/i.test(info.submits) ? { submits: info.submits } : {}),
+      ...(info.field ? { field: info.field } : {}),
       // Found only after opening a menu: the repaired step opens menus before its exact match.
       ...(rule === "reveal" ? { inMenu: true } : {}),
     },

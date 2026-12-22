@@ -67,6 +67,7 @@ export async function recordGoal(
         ...(c.landmark && !s.target.row ? { landmark: c.landmark } : {}),
         ...(c.href ? { href: c.href } : {}),
         ...(c.submits ? { submits: c.submits } : {}),
+        ...(c.field ? { field: c.field } : {}),
         ...(c.option ? { optionValue: c.option.value } : {}),
       },
     };
