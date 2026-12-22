@@ -10,7 +10,6 @@ On a benchmark of 25 tasks and eleven kinds of page change, rules alone finished
 
 Follow the invoice example in [the usage guide](docs/USAGE.md). Compare a renamed control with two rows for the same invoice. In the second case, look for a pause before either row receives a click. Check [the results breakdown](docs/RESULTS.md) to see how an intentional stop differs from completing a solvable task.
 
-
 ## Why
 
 Recorded browser automations (test scripts, RPA bots) break when a site renames a button: "Apply filters" becomes "Update list" and the script stops until someone records it again. The usual fixes are sturdier selectors, which still break when markup changes, or letting a language model drive every step, which costs a call and seconds per step, can behave differently from run to run, and can be steered into the wrong click by text on the page.
@@ -81,6 +80,19 @@ npm run demo
 ```
 
 The demo replays a five-step invoice lookup four times: on the original page, on a renamed page with exact replay (stops), on the renamed page with rules (finishes, no model), and on a page with the target row shown twice (pauses without clicking). `npm run serve` opens a local console at http://127.0.0.1:4173 to step through the runs. With Docker: `docker compose up --build`.
+
+## Trace a replay through the code
+
+| Decision | Source | What to look for |
+| --- | --- | --- |
+| Which element matches the recorded action? | [Target resolver](src/runner/resolve.ts) | Exact matches, aliases, link destinations and field matches |
+| When does a proposed action need review? | [Approvals](src/runner/approvals.ts) | Conditions checked before continuing a workflow |
+| Where can execution resume? | [Checkpoint handling](src/runner/checkpoint.ts) | State carried into a later attempt |
+| How is a model consulted? | [Planner implementations](src/planner/) | The provider interface and prompt construction |
+
+The resolver exposes three strategies named `exact`, `deterministic` and `model`. To isolate a regression, replay the same task against the same page variant and change only the strategy. Inspect the first step where the selected target differs. A successful final screen can conceal a wrong intermediate action.
+
+After installing dependencies, run `npm run check` for TypeScript and `npm test` for Vitest. Keep the benchmark separate from these checks so a change in timing does not obscure a broken assertion.
 
 ## Documentation
 
