@@ -265,7 +265,8 @@ export async function serve(o: { port: number; dataDir: string; workers: number;
   }
 
   await new Promise<void>((r) => server.listen(o.port, host, () => r()));
-  console.log(`AgentForge console: http://${host}:${o.port}  (local only; Ctrl+C to stop)`);
+  const shown = host === "0.0.0.0" ? "127.0.0.1" : host;
+  console.log(`AgentForge console: http://${shown}:${o.port}  (local only; Ctrl+C to stop)`);
   const stop = async () => {
     for (const a of active.values()) a.abort.abort();
     server.closeAllConnections();
