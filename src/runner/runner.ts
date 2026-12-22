@@ -104,6 +104,7 @@ export interface RunOptions {
       option?: { label: string; value: string };
       landmark?: { role: "form" | "navigation" | "table"; name: string };
       href?: string;
+      submits?: string;
     },
   ) => void;
   /** Test hook: runs after a step's action and before its verification. */
@@ -357,8 +358,9 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
         // Destination policy: never click a link that leaves the allowlist.
         const ctxInfo = await capture(r.locator);
         o.onResolved?.(step.key, { name: r.name, option: r.option, ...ctxInfo });
-        if (step.tool === "click" && ctxInfo.href && /^[a-z]+:\/\//i.test(ctxInfo.href)) {
-          const dest = new URL(ctxInfo.href).origin;
+        const leaves = ctxInfo.href ?? ctxInfo.submits;
+        if (step.tool === "click" && leaves && /^[a-z]+:\/\//i.test(leaves)) {
+          const dest = new URL(leaves).origin;
           if (!allow.includes(dest)) throw new Stop("paused", "policy-origin", "link leads off the allowlist: " + dest);
         }
 

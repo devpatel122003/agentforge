@@ -23,6 +23,8 @@ export const target = z
     row: z.array(tmpl).max(4).optional(),
     /** Path (no origin) of a link's href at record time. */
     href: z.string().max(300).optional(),
+    /** Path a submit button sends its form to, recorded so a recovered button can be checked against it. */
+    submits: z.string().max(300).optional(),
   })
   .strict();
 

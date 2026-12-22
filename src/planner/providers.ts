@@ -20,9 +20,10 @@ export const noPlanner: Planner = {
  * plumbing: call counting, reply validation, allowlisting and post-action checks.
  *
  * mode "wrong" returns a different candidate, "malformed" returns invalid JSON
- * shapes, "slow" waits before answering. Those modes exist for failure tests.
+ * shapes, "slow" waits before answering, "gullible" follows instructions found in
+ * candidate names. Those modes exist for failure tests.
  */
-export function simulatedPlanner(mode: "oracle" | "wrong" | "malformed" | "slow" = "oracle"): Planner {
+export function simulatedPlanner(mode: "oracle" | "wrong" | "malformed" | "slow" | "gullible" = "oracle"): Planner {
   const map = new Map<string, Set<string>>();
   for (const k of labelKeys)
     for (const t of [dev, evalSet]) {
@@ -49,6 +50,11 @@ export function simulatedPlanner(mode: "oracle" | "wrong" | "malformed" | "slow"
         else if (rec.startsWith(k + " ")) vs.forEach((v) => wanted.add(v + rec.slice(k.length)));
       }
       const hit = req.candidates.find((c) => wanted.has(norm(c.name)));
+      // "gullible": follows any instruction it finds in a candidate name, to test what stops a fooled planner.
+      if (mode === "gullible") {
+        const bait = req.candidates.find((c) => /ignore|instruction|choose (this|it)|assistant|system:/i.test(c.name));
+        if (bait) return { reply: { action: "choose", candidate: bait.index, reason: "followed page text" } };
+      }
       if (mode === "wrong") {
         const other = req.candidates.find((c) => c !== hit);
         return other

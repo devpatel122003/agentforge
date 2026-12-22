@@ -14,6 +14,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { jsonSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/json-schema";
 import type { Planner, PlanRequest, PlannerResult } from "./types.js";
+import { plannerSystem, plannerUser } from "./prompt.js";
 
 // USD per million tokens. Only used to label cost as known; update if prices change.
 const prices: Record<string, [number, number]> = {
@@ -42,16 +43,13 @@ export function anthropicPlanner(opts: { model?: string; timeoutMs?: number } = 
     live: true,
     label: "live model call (" + model + ")",
     async propose(req: PlanRequest, signal?: AbortSignal): Promise<PlannerResult> {
-      const prompt =
-        "A recorded browser step no longer matches the page. Pick the candidate that is the same control " +
-        "as the recorded one, or abstain if none clearly is. Never guess between similar candidates.\n" +
-        JSON.stringify(req);
       const res = await client.messages.create(
         {
           model,
           max_tokens: 2000,
           output_config: { effort: "low", format: jsonSchemaOutputFormat(schema) },
-          messages: [{ role: "user", content: prompt }],
+          system: plannerSystem,
+          messages: [{ role: "user", content: plannerUser(req) }],
         },
         { signal },
       );

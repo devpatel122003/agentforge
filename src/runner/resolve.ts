@@ -72,6 +72,16 @@ export async function poll<T>(
   }
 }
 
+/** Candidate names are page text, so they are untrusted: collapse whitespace, drop control characters, cap length. */
+export const shortName = (n: string) => {
+  // eslint-disable-next-line no-control-regex
+  const clean = n
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return clean.length > 80 ? clean.slice(0, 77) + "..." : clean;
+};
+
 /** Approximate accessible name, used only to list candidates for a planner. */
 const nameFn = (el: Element) => {
   const a = el.getAttribute("aria-label");
@@ -296,16 +306,24 @@ async function resolveControl(
     }
     return "inconclusive";
   };
+  // A button found by structure or by a planner must submit to the same place as the recorded one.
+  const sameSubmit = async (l: Locator) => {
+    if (role !== "button" || !t.submits) return true;
+    return (await capture(l)).submits === t.submits;
+  };
   const sole: Try = async () => {
     if (!scoped) return "inconclusive";
     const all = scope.getByRole(role);
     if ((await all.count()) !== 1) return "inconclusive";
     const n = (await names(scope, role))[0];
     const l = byName(n);
-    return (await l.count()) === 1 ? found(l, n, "sole-in-scope", 0) : "inconclusive";
+    if ((await l.count()) !== 1 || !(await sameSubmit(l))) return "inconclusive";
+    return found(l, n, "sole-in-scope", 0);
   };
   const planner: Try = async () => {
-    const cands = (await names(scope, role)).slice(0, 30).map((n, index) => ({ index, role, name: n }));
+    const full = (await names(scope, role)).slice(0, 30);
+    // The planner sees shortened, cleaned names; the runner re-locates by the full name.
+    const cands = full.map((n, index) => ({ index, role, name: shortName(n) }));
     if (!cands.length) return "inconclusive";
     const req: PlanRequest = {
       tool: c.step.tool as PlanRequest["tool"],
@@ -317,7 +335,7 @@ async function resolveControl(
     };
     const choice = await askPlanner(c, req);
     if (typeof choice !== "number") return choice;
-    const l = byName(cands[choice].name);
+    const l = byName(full[choice]);
     const n = await l.count();
     if (n !== 1)
       return {
@@ -326,7 +344,25 @@ async function resolveControl(
         attempt: 0,
         detail: `planner choice "${cands[choice].name}" matches ${n}`,
       };
-    return found(l, cands[choice].name, "planner", 0);
+    // A planner-chosen link must stay in the same part of the app as the recorded one. A link that
+    // jumps elsewhere (a decoy, or a confused pick) is refused before anything is clicked.
+    if (role === "link" && t.href) {
+      const dest = await l.evaluate((e) => new URL((e as HTMLAnchorElement).href, location.href).pathname);
+      const area = (x: string) => x.split("/")[1] ?? "";
+      if (area(dest) !== area(t.href.split("?")[0]))
+        return {
+          status: "planner-invalid",
+          attempt: 0,
+          detail: `planner chose a link to /${area(dest)}, the recorded link went to /${area(t.href)}`,
+        };
+    }
+    if (!(await sameSubmit(l)))
+      return {
+        status: "planner-invalid",
+        attempt: 0,
+        detail: "planner chose a button that submits somewhere other than the recorded one",
+      };
+    return found(l, full[choice], "planner", 0);
   };
 
   const ladder: [string, Try[]][] =
@@ -443,7 +479,7 @@ async function resolveOption(
     recordedName: label,
     choosing: "option",
     scope: "select options",
-    candidates: opts.map((o, index) => ({ index, role: "option", name: o.label })),
+    candidates: opts.map((o, index) => ({ index, role: "option", name: shortName(o.label) })),
   });
   if (typeof choice === "number") return ok(opts[choice], "planner", 2);
   if (choice === "inconclusive") return { status: "not-found", attempt: 2, detail: `no option matching "${label}"` };
@@ -453,7 +489,7 @@ async function resolveOption(
 /** Context captured from a resolved element: its landmark and link destination. */
 export async function capture(
   l: Locator,
-): Promise<{ landmark?: { role: "form" | "navigation" | "table"; name: string }; href?: string }> {
+): Promise<{ landmark?: { role: "form" | "navigation" | "table"; name: string }; href?: string; submits?: string }> {
   return l.evaluate((el) => {
     const lm = el.closest("form[aria-label], nav[aria-label], table[aria-label]");
     const role = lm
@@ -464,9 +500,16 @@ export async function capture(
       const u = new URL(el.href, location.href);
       href = u.origin === location.origin ? u.pathname + u.search : u.href;
     }
+    // Where a submit button sends its form (formaction wins over the form's action). Path only.
+    let submits: string | undefined;
+    if (el instanceof HTMLButtonElement && el.type === "submit" && el.form) {
+      const u = new URL(el.formAction || el.form.action, location.href);
+      submits = u.origin === location.origin ? u.pathname : u.href;
+    }
     return {
       ...(lm && role ? { landmark: { role, name: lm.getAttribute("aria-label")! } } : {}),
       ...(href ? { href } : {}),
+      ...(submits ? { submits } : {}),
     };
   });
 }
