@@ -3,9 +3,9 @@
  * raw JSONL and validation checks. Tables and plots are generated from that raw
  * data by scripts/report.ts; nothing is edited by hand.
  *
- *   npx tsx scripts/bench.ts --profile ci        (75 cases, deterministic, fast)
- *   npx tsx scripts/bench.ts --profile full      (25 goals x 5 variants x 4 layouts x 3 strategies = 1500 runs)
- *   npx tsx scripts/bench.ts --profile timing    (5 goals x 5 variants x 3 strategies x 5 repetitions)
+ *   npx tsx scripts/bench.ts --profile ci        (5 goals x 10 variants, confirm only on consequential goals)
+ *   npx tsx scripts/bench.ts --profile full      (25 goals x 10 variants x 4 layouts, confirm only on the 4 consequential goals)
+ *   npx tsx scripts/bench.ts --profile timing    (5 goals x applicable variants x 5 repetitions, one worker)
  *
  * Within each (goal, variant, layout) group the three strategies run back to back
  * on identical input, in an order rotated per group, so order effects spread evenly.
@@ -78,8 +78,11 @@ const ver = (n: string) => lock.packages?.["node_modules/" + n]?.version ?? "unk
 
 type Group = { goal: string; variant: Variant; layout: number; rep: number; order: Strategy[] };
 const groups: Group[] = [];
+// "confirm" only changes consequential actions, so it only applies to goals that make a change.
+const applies = (goalId: string, v: Variant) =>
+  v !== "confirm" || goals.find((x) => x.id === goalId)!.grade.mutations.length > 0;
 for (const g of sel.goals)
-  for (const v of variants)
+  for (const v of variants.filter((x) => applies(g, x)))
     for (const l of sel.layouts)
       for (let rep = 0; rep < sel.reps; rep++) groups.push({ goal: g, variant: v, layout: l, rep, order: [] });
 const shuffled = shuffle(groups, rng(seed));
@@ -103,7 +106,7 @@ const meta = {
   warmup: workers,
   goals: sel.goals.length,
   distinctGoals: new Set(sel.goals).size,
-  variants: [...variants],
+  variants: variants.filter((v) => groups.some((g) => g.variant === v)),
   layouts: sel.layouts,
   strategies,
   repetitions: sel.reps,

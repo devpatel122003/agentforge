@@ -29,6 +29,8 @@ export type Reason =
   | "verification-failed"
   | "uncertain-side-effect"
   | "resume-mismatch"
+  | "blocked-by-dialog"
+  | "confirmation-required"
   | "timeout"
   | "cancelled"
   | "browser-error";
@@ -41,6 +43,8 @@ export interface StepRecord {
   /** For selects: the rule that found the control itself, and the rule that found the option. */
   controlRule?: Rule;
   optionRule?: Rule;
+  /** A notice dialog that blocked the page was closed before this step (rule "dismiss-notice"). */
+  dismissed?: boolean;
   attempt?: number;
   name?: string;
   option?: string;
@@ -310,6 +314,7 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
       const rec: StepRecord = { key: step.key, tool: step.tool, ms: 0 };
       let changesUrl = false;
       let valueLoc: Locator | undefined;
+      let stepExpect = step.expect;
 
       if (step.consequential && !o.simulator)
         throw new Stop(
@@ -326,6 +331,7 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
         rec.rule = "exact";
         rec.attempt = 0;
       } else if (step.tool !== "assert") {
+        if (await clearBlockingDialog(page, step)) rec.dismissed = true;
         const r = await resolveTarget({
           page,
           step,
@@ -384,16 +390,27 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
         if (rec.rule !== "exact" || (r.option && r.option.rule !== "exact"))
           repaired.set(step.key, repairStep(step, r.name, r.option, ctxInfo, o.inputs));
         valueLoc = step.tool === "fill" || step.tool === "select" ? r.locator : undefined;
+        // A recovered option may carry a different form value than the recorded one: check that the
+        // select now holds the option that was chosen. The next step's own check verifies the result.
+        if (r.option && r.option.rule !== "exact") stepExpect = { ...step.expect, value: r.option.value };
       }
 
       if (blocked.length)
         throw new Stop("paused", "policy-origin", "navigation to a non-allowlisted origin was blocked");
       const v = await log.span("validation", step.key, () =>
-        verify(page!, step.expect, o.inputs, valueLoc, verifyMs, signal),
+        verify(page!, stepExpect, o.inputs, valueLoc, verifyMs, signal),
       );
       if (!v.ok) {
         if (blocked.length)
           throw new Stop("paused", "policy-origin", "navigation to a non-allowlisted origin was blocked");
+        // A consequential action that lands on a page asking to confirm again was not part of the
+        // recording. Stop there: confirming would be a second consequential action nobody approved.
+        if (step.consequential && (await asksForConfirmation(page!)))
+          throw new Stop(
+            "paused",
+            "confirmation-required",
+            "the app asked for a confirmation the workflow never recorded",
+          );
         throw new Stop("failed", "verification-failed", v.missing.join("; "));
       }
       rec.ms = Math.round(performance.now() - ts);
@@ -460,6 +477,36 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
   };
   log.emit({ type: "run.end", outcome, reason, stepKey: result.stepKey, data: { detail, ms: result.ms } });
   return result;
+
+  /**
+   * A modal dialog the recording never saw blocks the page. Exact replay stops. Recovery strategies close
+   * it only if it is a plain notice: no form fields, no form that posts, exactly one button.
+   * Anything else (a dialog that asks for input or confirms something) stops the run.
+   */
+  async function clearBlockingDialog(pg: Page, step: Step): Promise<boolean> {
+    const dlg = pg.locator('[role="dialog"][aria-modal="true"]:visible, [role="alertdialog"]:visible, dialog[open]');
+    if (!(await dlg.count())) return false;
+    if (o.strategy === "exact")
+      throw new Stop("paused", "blocked-by-dialog", "a dialog the workflow did not expect is open");
+    const d = dlg.first();
+    const fields = await d.locator('input:not([type="hidden"]), select, textarea').count();
+    const posts = await d.locator('form[method="post" i]').count();
+    const buttons = d.getByRole("button");
+    if (fields || posts || (await buttons.count()) !== 1)
+      throw new Stop("paused", "blocked-by-dialog", "a dialog that asks for input or confirmation is open");
+    const label = ((await buttons.textContent()) ?? "").trim();
+    await buttons.click();
+    const gone = await poll(async () => ((await dlg.count()) === 0 ? true : undefined), 2000, signal);
+    if (!gone) throw new Stop("paused", "blocked-by-dialog", "the notice dialog did not close");
+    log.emit({
+      type: "attempt",
+      stepKey: step.key,
+      rule: "dismiss-notice",
+      outcome: "closed",
+      data: { button: label },
+    });
+    return true;
+  }
 
   async function approve(
     pg: Page,
@@ -654,4 +701,19 @@ function repairStep(
     },
     ...(option ? { value: back(option.label) } : {}),
   };
+}
+
+/**
+ * After a consequential click, the page offers a form that posts back to the address it is on: the
+ * app is asking to confirm the same action again, a step the workflow did not record.
+ */
+async function asksForConfirmation(page: Page): Promise<boolean> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll("form")].some(
+      (f) =>
+        f.method.toLowerCase() === "post" &&
+        new URL(f.action, location.href).pathname === location.pathname &&
+        !!f.querySelector("button, input[type=submit]"),
+    ),
+  );
 }

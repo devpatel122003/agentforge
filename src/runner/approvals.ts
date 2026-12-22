@@ -37,8 +37,8 @@ export const denyAll: Approver = {
   },
 };
 
-/** Rules that match a control by its own name: the recorded label, or a known alias for it. */
-const identityRules = new Set(["exact", "alias"]);
+/** Rules that match a control by its own name: the recorded label (also after opening a menu), or a known alias. */
+const identityRules = new Set(["exact", "reveal", "alias"]);
 
 /**
  * Benchmark/demo only (simulator). Approves a consequential action only when the

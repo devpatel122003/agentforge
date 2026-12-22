@@ -3,8 +3,8 @@
  *
  * Order (bounded): attempt 0 exact replay, then at most two recovery attempts.
  *   exact:          attempt 0 only
- *   deterministic:  1 = alias names, 2 = structural rules (same href, sole control in scope)
- *   model:          1 = alias + structural, 2 = planner picks from a sanitized candidate list
+ *   deterministic:  1 = open collapsed menus, alias names; 2 = structural rules (same href, sole control in scope)
+ *   model:          1 = open menus, alias + structural; 2 = planner picks from a sanitized candidate list
  *
  * Safety rules:
  * - A match on the recorded identity (exact name, alias name, row context, same
@@ -24,7 +24,7 @@ import type { EventLog } from "./events.js";
 
 export type Strategy = "exact" | "deterministic" | "model";
 export const strategies: Strategy[] = ["exact", "deterministic", "model"];
-export type Rule = "exact" | "alias" | "href" | "sole-in-scope" | "option-value" | "planner";
+export type Rule = "exact" | "reveal" | "alias" | "href" | "sole-in-scope" | "option-value" | "planner";
 type Scope = Page | Locator;
 
 export type Resolution =
@@ -225,6 +225,33 @@ async function resolveControl(
   if (c.strategy === "exact") return { status: "not-found", attempt: 0, detail: `no ${role} named "${name}"` };
 
   type Try = () => Promise<Resolution | "inconclusive">;
+  // Open collapsed disclosures (<details> menus, aria-expanded="false" buttons) in scope, then look
+  // for the recorded name again. Opening a disclosure only changes what is shown, never server state.
+  // A match found this way is still a match on the recorded name.
+  const reveal: Try = async () => {
+    const closed = scope.locator('details:not([open]) > summary, button[aria-expanded="false"]');
+    const n = await closed.count();
+    if (!n) return "inconclusive";
+    for (let i = 0; i < Math.min(n, 10); i++) await closed.first().click();
+    c.log.emit({
+      type: "attempt",
+      stepKey: key,
+      rule: "reveal",
+      outcome: "opened",
+      data: { disclosures: Math.min(n, 10) },
+    });
+    const l = byName(name);
+    const k = await l.count();
+    if (k === 1) return found(l, name, "reveal", 0);
+    if (k > 1)
+      return {
+        status: "ambiguous",
+        rule: "reveal",
+        attempt: 0,
+        detail: `${k} ${role}s named "${name}" after opening menus`,
+      };
+    return "inconclusive";
+  };
   const alias: Try = async () => {
     // Check every alias, not just the first that matches: two aliases that point at two
     // different controls are ambiguous.
@@ -305,11 +332,11 @@ async function resolveControl(
   const ladder: [string, Try[]][] =
     c.strategy === "deterministic"
       ? [
-          ["alias", [alias]],
+          ["reveal+alias", [reveal, alias]],
           ["structural", [href, sole]],
         ]
       : [
-          ["alias+structural", [alias, href, sole]],
+          ["reveal+alias+structural", [reveal, alias, href, sole]],
           ["planner", [planner]],
         ];
   for (let i = 0; i < ladder.length; i++) {

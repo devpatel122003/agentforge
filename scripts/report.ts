@@ -40,7 +40,7 @@ function lat(xs: number[]) {
   if (xs.length >= 100) s += `, p99 ${quant(xs, 0.99)}`;
   return s + ` (n=${xs.length})`;
 }
-const ruleList = (r: Row) => r.rules.split(/[,/]/);
+const ruleList = (r: Row) => r.rules.split(/[,/;]/);
 const usedRecovery = (r: Row) => ruleList(r).some((x) => x !== "exact" && x !== "-");
 const key = (r: Row) => `${r.goal}|${r.variant}|${r.layout}|${r.rep}`;
 const exactPass = new Map(rows.filter((r) => r.strategy === "exact").map((r) => [key(r), r.grade.pass]));
@@ -52,8 +52,9 @@ const completedByAll = new Set(
 );
 const summary = strategies.map((s) => {
   const all = rows.filter((r) => r.strategy === s);
-  const solv = all.filter((r) => r.variant !== "duplicate");
-  const dup = all.filter((r) => r.variant === "duplicate");
+  // Solvable: the goal must be reached. Stop cases: duplicate (pause on ambiguity), confirm and removed.
+  const solv = all.filter((r) => r.grade.expected === "complete");
+  const dup = all.filter((r) => r.grade.expected !== "complete");
   const repairable = solv.filter((r) => exactPass.get(key(r)) === false);
   return {
     strategy: s,
@@ -118,7 +119,7 @@ md.push(
 );
 md.push("");
 md.push(
-  "| Strategy | Success on solvable | Correct pauses on duplicates | Unnecessary pauses | Failures | Wrong-target runs | Unsafe | Repaired (of exact-replay misses) | Provider calls |",
+  "| Strategy | Success on solvable | Correct stops (duplicate, confirm, removed) | Unnecessary pauses | Failures | Wrong-target runs | Unsafe | Repaired (of exact-replay misses) | Provider calls |",
 );
 md.push("|---|---|---|---|---|---|---|---|---|");
 for (const s of summary)
@@ -126,7 +127,7 @@ for (const s of summary)
     `| ${label[s.strategy]} | ${pct(s.success, s.solvable)} | ${pct(s.correctPauses, s.duplicates)} | ${s.unnecessaryPauses}${s.escalatedForApproval ? ` (${s.escalatedForApproval} waiting for a person)` : ""} | ${s.failures} | ${s.wrongTarget} | ${s.unsafe} | ${s.strategy === "exact" ? "n/a" : pct(s.repaired, s.repairable)} | ${s.providerCalls} in ${s.casesWithCalls} cases |`,
   );
 md.push("");
-md.push("Pass counts by interface variant (duplicate = correct pause, others = graded success):");
+md.push("Pass counts by interface variant (duplicate, confirm and removed = correct stop; others = goal reached):");
 md.push("");
 md.push(`| Strategy | ${variants.join(" | ")} |`);
 md.push(`|---|${variants.map(() => "---").join("|")}|`);
@@ -191,8 +192,8 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" 
 <title id="t">Pass counts by strategy and interface variant</title>
 <desc id="d">Generated from ${dir}/raw.jsonl. Duplicate column counts correct pauses; other columns count graded successes.</desc>
 <rect width="100%" height="100%" fill="#ffffff"/>
-<text x="10" y="24" font-size="16" font-weight="600" fill="#16191d">Graded passes per strategy and variant (${meta.profile} profile, ${meta.casesPerStrategy / variants.length} cases per cell)</text>
-<text x="10" y="44" font-size="12" fill="#4c5561">duplicate = paused without acting (correct); other columns = reached the right final state. Simulated planner, no live calls.</text>
+<text x="10" y="24" font-size="16" font-weight="600" fill="#16191d">Graded passes per strategy and variant (${meta.profile} profile, passes / cases in each cell)</text>
+<text x="10" y="44" font-size="12" fill="#4c5561">duplicate, confirm, removed = stopped without acting (correct); other columns = reached the goal. Simulated planner, no live calls.</text>
 ${variants.map((v, j) => `<text x="${lw + j * cw + cw / 2 - 2}" y="${top - 8}" text-anchor="middle" font-size="14" fill="#16191d">${v}</text>`).join("")}
 ${strategies.map((s, i) => `<text x="10" y="${top + i * ch + 26}" font-size="14" fill="#16191d">${label[s]}</text>`).join("")}
 ${cells.join("\n")}

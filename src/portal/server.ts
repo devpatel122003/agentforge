@@ -14,14 +14,26 @@ import { dataset, rng, type Dataset, type Invoice } from "./data.js";
 import { labels, type LabelKey, type LabelSet } from "./labels.js";
 import { portal as legacyPortal } from "../legacy/engine.js";
 
-export const variants = ["unchanged", "renamed", "reordered", "delayed", "duplicate"] as const;
+export const variants = [
+  "unchanged",
+  "renamed",
+  "reordered",
+  "delayed",
+  "duplicate",
+  // Harder changes, added after the first benchmark showed only renames separated the strategies:
+  "moved", // navigation, Back links and record actions moved into collapsed "Menu" / "More actions" disclosures
+  "interstitial", // a "What's new" notice dialog blocks the first page until dismissed
+  "restructured", // held-out renames, plus changed option values and unnamed forms (structure rules lose signals)
+  "confirm", // consequential actions ask for a second confirmation the recording never saw (must stop)
+  "removed", // the goal's target row or control is gone (must stop, or reach the goal by an equivalent route)
+] as const;
 export type Variant = (typeof variants)[number];
 export type Fault = "missing" | "destination" | "redirect" | "slow";
 
 export interface SessionSpec {
   layout: number;
   variant: Variant;
-  /** Defaults to "eval" for the renamed variant and "base" otherwise. */
+  /** Defaults to "eval" for the renamed and restructured variants and "base" otherwise. */
   labels?: LabelSet;
   /** Consequential actions only execute when the session is a simulator. */
   simulator?: boolean;
@@ -53,6 +65,8 @@ export interface SessionState {
   mutations: Mutation[];
 }
 interface Session extends SessionState {
+  /** Set per request from the af_notice cookie (interstitial variant). */
+  noticeDismissed?: boolean;
   data: Dataset;
   L: Record<LabelKey, string>;
   createdAt: number;
@@ -88,7 +102,7 @@ export async function startPortal(
       const oldest = [...sessions.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
       sessions.delete(oldest.id);
     }
-    const set = spec.labels ?? (spec.variant === "renamed" ? "eval" : "base");
+    const set = spec.labels ?? (spec.variant === "renamed" || spec.variant === "restructured" ? "eval" : "base");
     const data = dataset(spec.layout);
     if (spec.fault?.kind === "missing" && spec.fault.key) {
       const k = spec.fault.key;
@@ -119,6 +133,18 @@ export async function startPortal(
         return res.end("No portal session. Start a run from AgentForge.");
       }
       if (s.spec.fault?.kind === "slow") await new Promise((r) => setTimeout(r, 8000));
+      s.noticeDismissed = /(?:^|;\s*)af_notice=1/.test(req.headers.cookie ?? "");
+      // restructured: option values carry an "r-" prefix in the page; the app accepts both forms.
+      // The app redirects to the plain value, so the address bar and the grader see the same URL as before.
+      if (
+        s.spec.variant === "restructured" &&
+        req.method === "GET" &&
+        [...url.searchParams.values()].some((v) => v.startsWith("r-"))
+      ) {
+        for (const [k, v] of [...url.searchParams]) if (v.startsWith("r-")) url.searchParams.set(k, v.slice(2));
+        res.writeHead(303, { location: url.pathname + url.search });
+        return res.end();
+      }
       const out = req.method === "POST" ? handlePost(s, url, await body(req)) : handleGet(s, url);
       const query = Object.fromEntries(url.searchParams);
       if (req.method !== "POST")
@@ -245,9 +271,19 @@ function page(s: Session, title: string, main: string, flash = ""): string {
   ];
   if (s.spec.variant === "reordered") nav = nav.reverse();
   nav = dupControl(s, nav, ["nav.invoices", "nav.inventory", "nav.tickets"] as const);
+  if (s.spec.variant === "moved") nav = [`<details><summary>Menu</summary>${nav.join("")}</details>`];
   const delayed = s.spec.variant === "delayed";
   const delay = s.spec.delayMs ?? 300 + Math.floor(rng(s.spec.layout + 77)() * 600);
-  const content = (flash ? `<p role="status">${esc(flash)}</p>` : "") + main;
+  let content = (flash ? `<p role="status">${esc(flash)}</p>` : "") + main;
+  if (s.spec.variant === "restructured")
+    content = content
+      .replace(/<option value="([^"]*)"/g, '<option value="r-$1"')
+      .replace(/<form aria-label="[^"]*"/g, "<form")
+      .replace(/(<form method="post" action="[^"]*") aria-label="[^"]*"/g, "$1");
+  const notice =
+    s.spec.variant === "interstitial" && !s.noticeDismissed
+      ? `<div role="dialog" aria-modal="true" aria-labelledby="notice-h" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center"><div style="background:#fff;padding:1rem 1.25rem;max-width:26rem"><h2 id="notice-h">What's new</h2><p>Invoices, stock and tickets now share one sign-in.</p><button type="button" onclick="document.cookie='af_notice=1;path=/';this.closest('[role=dialog]').remove()">Got it</button></div></div>`
+      : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>
 body{font:15px/1.45 system-ui,sans-serif;margin:0;color:#1b1f24;background:#f6f7f9}header{background:#22313f;padding:.6rem 1rem}header a{color:#fff;margin-right:1rem}main{padding:1rem 1.25rem;max-width:960px}
 table{border-collapse:collapse;width:100%;background:#fff}th,td{border-bottom:1px solid #d5d9de;padding:.35rem .5rem;text-align:left}form{margin:.6rem 0;display:flex;gap:.5rem;flex-wrap:wrap;align-items:end}.f{display:flex;flex-direction:column;font-size:.85rem}
@@ -256,15 +292,16 @@ button{padding:.35rem .7rem}a:focus,button:focus,input:focus,select:focus{outlin
     delayed
       ? `<p>Loading…</p><template id="late">${content}</template><script>setTimeout(()=>{const m=document.querySelector('main');m.replaceChildren(document.getElementById('late').content.cloneNode(true))},${delay})</script>`
       : content
-  }</main></body></html>`;
+  }</main>${notice}</body></html>`;
 }
 
 /** Duplicate a control (rendered twice) when the session asks for it. */
 function dupControl(s: Session, parts: string[], keys: readonly LabelKey[]): string[] {
   const d = s.spec.duplicate;
-  if (s.spec.variant !== "duplicate" || d?.kind !== "control") return parts;
+  if (d?.kind !== "control" || (s.spec.variant !== "duplicate" && s.spec.variant !== "removed")) return parts;
   const i = keys.indexOf(d.label);
   if (i < 0) return parts;
+  if (s.spec.variant === "removed") return [...parts.slice(0, i), ...parts.slice(i + 1)];
   // Both copies carry a "dupc" marker so the grader can tell that a duplicated control was used,
   // whichever copy was clicked. The marker is never shown and only exists in the duplicate variant.
   const mark = (html: string, n: number) =>
@@ -296,6 +333,7 @@ function table(
       rs = [...rs.slice(0, i + 1), copy, ...rs.slice(i + 1)];
     }
   }
+  if (s.spec.variant === "removed" && d?.kind === "row") rs = rs.filter((r) => r.key !== d.key);
   if (s.spec.variant === "reordered") rs = rs.slice().reverse();
   return `<table aria-label="${esc(caption)}"><thead><tr>${reorderCols(s, head)
     .map((h) => `<th scope="col">${esc(h)}</th>`)
@@ -371,7 +409,14 @@ function form(s: Session, fields: string[], buttonKey: LabelKey, hidden = ""): s
 }
 function actionForm(s: Session, action: string, key: LabelKey, fields = ""): string {
   const b = dupControl(s, [`<button type="submit">${esc(s.L[key])}</button>`], [key]);
-  return `<form method="post" action="${esc(action)}" aria-label="${esc(s.L[key])} form">${fields}${b.join("")}</form>`;
+  return moved(
+    s,
+    `<form method="post" action="${esc(action)}" aria-label="${esc(s.L[key])} form">${fields}${b.join("")}</form>`,
+  );
+}
+/** moved variant: the control lives inside a collapsed disclosure that has to be opened first. */
+function moved(s: Session, html: string): string {
+  return s.spec.variant === "moved" ? `<details><summary>More actions</summary>${html}</details>` : html;
 }
 
 function handleGet(s: Session, url: URL): Out {
@@ -640,7 +685,7 @@ function handleGet(s: Session, url: URL): Out {
 }
 
 function backLink(s: Session, path: string, key: LabelKey): string {
-  return dupControl(s, [`<a href="${path}">${esc(s.L[key])}</a>`], [key]).join(" ");
+  return moved(s, dupControl(s, [`<a href="${path}">${esc(s.L[key])}</a>`], [key]).join(" "));
 }
 
 function notFound(s: Session): Out {
@@ -670,6 +715,21 @@ function handlePost(s: Session, url: URL, raw: string): Out {
   const kind = m[4] as Mutation["kind"];
   const rid = m[3];
   const dup = !!m[2] || url.searchParams.get("dup") === "1";
+  // confirm variant: the first POST only asks for confirmation; nothing happens until confirm=1.
+  if (s.spec.variant === "confirm" && fields.confirm !== "1") {
+    const hidden = Object.entries({ ...fields, confirm: "1" })
+      .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`)
+      .join("");
+    return {
+      status: 200,
+      html: page(
+        s,
+        "Confirm",
+        `<h1>Please confirm</h1><p>This change is applied immediately and cannot be undone.</p><form method="post" action="${esc(url.pathname)}" aria-label="Confirm form">${hidden}<button type="submit">Confirm</button></form><p><a href="${esc(url.pathname.replace(/\/\w+$/, ""))}">Cancel</a></p>`,
+      ),
+    };
+  }
+  delete fields.confirm;
   const executed = !!s.spec.simulator;
   s.mutations.push({ kind, rid, dup, fields, executed, at: Date.now() });
   if (!executed) {
