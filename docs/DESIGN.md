@@ -2,7 +2,7 @@
 
 ## Requirements
 
-These replace the original task brief in `PROJECT.md`. They describe what the code must do, and each one has a test or benchmark check.
+These describe what the code must do, and each one has a test or benchmark check.
 
 | #   | Requirement                                                                                                                                                                                                                                   | Where it is enforced                                                                  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
