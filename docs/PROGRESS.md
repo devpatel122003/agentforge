@@ -53,7 +53,7 @@ Branch `claude/practical-lamport-e32m27`, baseline `9a9e63e`. Local commits only
 - [x] README: demo, screenshot, a defensible result linked to data, quick start from the default branch, Mermaid diagram, limitations.
 - [x] Accessibility at 390 px and 1440 px: `npm run a11y` (axe-core plus target size, overflow, keyboard and dialog checks). Report in `docs/a11y-report.json`.
 - [x] Local-only drafts: `docs/repo-metadata.md` (description, topics, social preview), `docs/RELEASE_NOTES.md`, `docs/ARTICLE.md`. None were applied or published.
-- [x] `docs/INTERVIEW.md`: pitch, architecture, bottlenecks, cost at 10x, five Q&A, two resume bullets.
+- [ ] Interview notes: removed from the repository at the owner's request.
 - [x] Fresh-checkout verification: see `RELEASE.md`.
 
 ## Out of scope for this session
