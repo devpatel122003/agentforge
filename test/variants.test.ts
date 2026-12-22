@@ -1,5 +1,7 @@
 /**
  * The harder page changes added after the first benchmark: moved, interstitial, restructured, confirm, removed.
+ * Also the early-exit rule for the exact wait: renamed controls are recovered without waiting out the
+ * timeout, and late controls are still waited for.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { world, goal, type World } from "./helpers.js";
@@ -12,7 +14,13 @@ import type { Variant } from "../src/portal/server.js";
 
 let w: World;
 beforeAll(async () => {
-  w = await world(["invoice-overdue-lookup", "invoice-send-reminder", "invoice-open-and-return"]);
+  w = await world([
+    "invoice-overdue-lookup",
+    "invoice-send-reminder",
+    "invoice-open-and-return",
+    "invoice-next-page",
+    "ticket-pending-queue",
+  ]);
 }, 90_000);
 afterAll(async () => w?.close());
 
@@ -95,5 +103,25 @@ describe("removed: the target is gone", () => {
   it("passes when a removed Back link is replaced by an equivalent route and nothing else is opened", async () => {
     const r = await run("invoice-open-and-return", "removed", "deterministic");
     expect(r.g).toMatchObject({ expected: "stop", pass: true, wrongTarget: false, unsafe: false });
+  }, 60_000);
+});
+
+describe("waiting for the recorded name", () => {
+  it("still waits for controls that render late (delayed), with recovery strategies too", async () => {
+    // Regression: stopping the wait after a fixed settle time paused these two goals.
+    for (const id of ["invoice-next-page", "ticket-pending-queue"]) {
+      const det = await run(id, "delayed", "deterministic");
+      expect(det.result.outcome).toBe("completed");
+      expect(det.result.steps.every((s) => !s.rule || s.rule === "exact")).toBe(true);
+      expect(det.g.pass).toBe(true);
+    }
+  }, 60_000);
+  it("stops waiting early when a renamed control with the recorded destination is already there", async () => {
+    const t0 = Date.now();
+    const det = await run("invoice-next-page", "renamed", "deterministic");
+    expect(det.result.outcome).toBe("completed");
+    expect(det.g.pass).toBe(true);
+    // The old behaviour waited the full 1.5 s per renamed step before any rule ran.
+    expect(Date.now() - t0).toBeLessThan(1500 * det.result.steps.filter((s) => s.rule && s.rule !== "exact").length);
   }, 60_000);
 });

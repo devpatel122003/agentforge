@@ -182,6 +182,8 @@ try {
               { goal, workflow: registry.get(goal.id), variant: g.variant, layout: g.layout, strategy },
               { browser, portal, planner },
             );
+            // A dead browser would otherwise turn every remaining case into a quick failure.
+            if (!browser.isConnected()) throw new Error(`browser closed during ${goal.id}/${g.variant}/${strategy}`);
             const compact = { ...row, rep: g.rep, worker: wi, order: g.order.indexOf(strategy) };
             rows.push(row);
             appendFileSync(raw, JSON.stringify(compact) + "\n");

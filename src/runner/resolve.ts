@@ -203,6 +203,34 @@ export async function resolveTarget(c: ResolveCtx): Promise<Resolution> {
   return { ...control, option: opt.option };
 }
 
+/** A control in scope with the recorded destination, whatever its name. Read-only. */
+async function hasStandIn(scope: Scope, t: NonNullable<Step["target"]>): Promise<boolean> {
+  const { href, submits, optionValue } = t;
+  if (!href && !submits && !optionValue) return false;
+  return scope
+    .locator("a[href], button, input[type=submit], select")
+    .evaluateAll(
+      (els, w) =>
+        els.some((el) => {
+          const path = (u: string) => {
+            const x = new URL(u, location.href);
+            return x.origin === location.origin ? x.pathname : x.href;
+          };
+          if (w.href && el instanceof HTMLAnchorElement) {
+            const x = new URL(el.href, location.href);
+            return (x.origin === location.origin ? x.pathname + x.search : x.href) === w.href;
+          }
+          if (w.submits && (el instanceof HTMLButtonElement || el instanceof HTMLInputElement) && el.form)
+            return el.type === "submit" && path(el.formAction || el.form.action) === w.submits;
+          if (w.optionValue && el instanceof HTMLSelectElement)
+            return [...el.options].some((o) => o.value === w.optionValue);
+          return false;
+        }),
+      { href, submits, optionValue },
+    )
+    .catch(() => false);
+}
+
 async function resolveControl(
   c: ResolveCtx,
   scope: Scope,
@@ -224,21 +252,25 @@ async function resolveControl(
   });
 
   // ---- attempt 0: exact replay (waits for delayed rendering, bounded)
-  // When the control's recorded container (form, row, navigation) has already rendered and the
-  // recorded name is still missing after a short settle time, the control was most likely renamed,
-  // not late: recovery strategies stop waiting and move on. Exact replay, and steps without a
-  // resolved container, keep the full wait.
+  // Recovery strategies stop waiting for the recorded name early only when the page already shows
+  // a stand-in: a control with the recorded destination (same link target, same form submit path,
+  // same option value) under another name. That is what a rename looks like. A control that is
+  // just late has no stand-in yet, so the full wait applies, as it does for exact replay.
   if (t.inMenu) await openMenus(scope);
   const exact = byName(name);
   const settleMs = Math.min(300, c.waitMs);
   const t0 = Date.now();
+  let checkedStandIn = 0;
   const n0 =
     (await c.log.span("browser-wait", key, () =>
       poll(
         async () => {
           const n = await exact.count();
           if (n) return n;
-          if (c.strategy !== "exact" && scoped && Date.now() - t0 >= settleMs) return 0;
+          if (c.strategy !== "exact" && scoped && Date.now() - t0 >= settleMs && Date.now() - checkedStandIn >= 100) {
+            checkedStandIn = Date.now();
+            if (await hasStandIn(scope, t)) return 0;
+          }
           return undefined;
         },
         c.waitMs,

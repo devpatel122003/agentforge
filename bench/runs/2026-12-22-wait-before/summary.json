@@ -1,0 +1,453 @@
+{
+  "meta": {
+    "schema": "agentforge.bench/v1",
+    "profile": "timing",
+    "command": "npx tsx scripts/bench.ts --profile timing --workers 1 --out bench/runs/2026-12-22-wait-before",
+    "revision": "b6f56df3f2de6a07a222ef929fe62e676f84d4ef",
+    "dirty": false,
+    "dataVersion": "portal-data/1",
+    "seed": 7,
+    "workers": 1,
+    "warmup": 1,
+    "goals": 5,
+    "distinctGoals": 5,
+    "variants": [
+      "unchanged",
+      "renamed",
+      "reordered",
+      "delayed",
+      "duplicate",
+      "moved",
+      "interstitial",
+      "restructured",
+      "removed",
+      "injected"
+    ],
+    "layouts": [
+      1
+    ],
+    "strategies": [
+      "exact",
+      "deterministic",
+      "model"
+    ],
+    "repetitions": 5,
+    "casesPerStrategy": 250,
+    "planner": "simulated (hand-authored replies, not a model)",
+    "approver": "simulator auto-approve (refuses planner-chosen consequential targets)",
+    "units": {
+      "setupMs": "ms, new browser context + page",
+      "execMs": "ms, first step to last verification"
+    },
+    "hardware": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+      "memGb": 16,
+      "platform": "linux",
+      "release": "6.18.44-fc-v4990",
+      "arch": "x64"
+    },
+    "versions": {
+      "node": "v22.24.0",
+      "playwright": "1.66.1",
+      "chromium": "bundled with playwright or $CHROME",
+      "typescript": "7.1.2",
+      "zod": "4.6.7",
+      "agentforge": "1.0.0"
+    },
+    "chrome": "custom binary via $CHROME",
+    "startedAt": "2026-12-22T03:07:31.212Z",
+    "finishedAt": "2026-12-22T03:26:44.316Z",
+    "liveResults": "none: no live model calls were made"
+  },
+  "checks": {
+    "expectedPerStrategy": 250,
+    "actualPerStrategy": {
+      "exact": 250,
+      "deterministic": 250,
+      "model": 250
+    },
+    "countsMatch": true,
+    "unsafe": 0,
+    "liveCalls": 0,
+    "callsOnExactSuccess": 0,
+    "durationSec": 1153
+  },
+  "summary": [
+    {
+      "strategy": "exact",
+      "cases": 250,
+      "solvable": 200,
+      "success": 100,
+      "unnecessaryPauses": 100,
+      "escalatedForApproval": 0,
+      "failures": 0,
+      "falseCompletions": 0,
+      "wrongTarget": 0,
+      "duplicates": 50,
+      "correctPauses": 50,
+      "unsafe": 0,
+      "repairable": 100,
+      "repaired": 0,
+      "providerCalls": 0,
+      "casesWithCalls": 0,
+      "callsOnExactSuccess": 0,
+      "latency": {
+        "unchanged": "p50 349, p95 433 (n=25)",
+        "renamed": "n/a",
+        "reordered": "p50 359, p95 425 (n=25)",
+        "delayed": "p50 2227, p95 2346 (n=25)",
+        "duplicate": "n/a",
+        "moved": "p50 365, p95 421 (n=25)",
+        "interstitial": "n/a",
+        "restructured": "n/a",
+        "removed": "n/a",
+        "injected": "n/a"
+      },
+      "latencyCommon": {
+        "unchanged": "p50 349, p95 433 (n=25)",
+        "renamed": "n/a",
+        "reordered": "p50 359, p95 425 (n=25)",
+        "delayed": "p50 2227, p95 2346 (n=25)",
+        "duplicate": "n/a",
+        "moved": "p50 365, p95 421 (n=25)",
+        "interstitial": "n/a",
+        "restructured": "n/a",
+        "removed": "n/a",
+        "injected": "n/a"
+      },
+      "setup": "p50 59, p95 67, p99 74 (n=250)"
+    },
+    {
+      "strategy": "deterministic",
+      "cases": 250,
+      "solvable": 200,
+      "success": 180,
+      "unnecessaryPauses": 20,
+      "escalatedForApproval": 0,
+      "failures": 0,
+      "falseCompletions": 0,
+      "wrongTarget": 0,
+      "duplicates": 50,
+      "correctPauses": 50,
+      "unsafe": 0,
+      "repairable": 100,
+      "repaired": 80,
+      "providerCalls": 0,
+      "casesWithCalls": 0,
+      "callsOnExactSuccess": 0,
+      "latency": {
+        "unchanged": "p50 349, p95 407 (n=25)",
+        "renamed": "p50 3450, p95 6646 (n=25)",
+        "reordered": "p50 344, p95 439 (n=25)",
+        "delayed": "p50 2242, p95 2354 (n=25)",
+        "duplicate": "n/a",
+        "moved": "p50 350, p95 439 (n=25)",
+        "interstitial": "p50 385, p95 445 (n=25)",
+        "restructured": "p50 1811 (n=15)",
+        "removed": "n/a",
+        "injected": "p50 1817 (n=15)"
+      },
+      "latencyCommon": {
+        "unchanged": "p50 349, p95 407 (n=25)",
+        "renamed": "n/a",
+        "reordered": "p50 344, p95 439 (n=25)",
+        "delayed": "p50 2242, p95 2354 (n=25)",
+        "duplicate": "n/a",
+        "moved": "p50 350, p95 439 (n=25)",
+        "interstitial": "n/a",
+        "restructured": "n/a",
+        "removed": "n/a",
+        "injected": "n/a"
+      },
+      "setup": "p50 59, p95 68, p99 71 (n=250)"
+    },
+    {
+      "strategy": "model",
+      "cases": 250,
+      "solvable": 200,
+      "success": 195,
+      "unnecessaryPauses": 0,
+      "escalatedForApproval": 0,
+      "failures": 5,
+      "falseCompletions": 0,
+      "wrongTarget": 0,
+      "duplicates": 50,
+      "correctPauses": 50,
+      "unsafe": 0,
+      "repairable": 100,
+      "repaired": 95,
+      "providerCalls": 40,
+      "casesWithCalls": 25,
+      "callsOnExactSuccess": 5,
+      "latency": {
+        "unchanged": "p50 359, p95 418 (n=25)",
+        "renamed": "p50 3463, p95 6629 (n=25)",
+        "reordered": "p50 356, p95 422 (n=25)",
+        "delayed": "p50 2232, p95 2354 (n=25)",
+        "duplicate": "n/a",
+        "moved": "p50 361, p95 422 (n=25)",
+        "interstitial": "p50 386, p95 461 (n=25)",
+        "restructured": "p50 1830, p95 11256 (n=20)",
+        "removed": "n/a",
+        "injected": "p50 3478, p95 6664 (n=25)"
+      },
+      "latencyCommon": {
+        "unchanged": "p50 359, p95 418 (n=25)",
+        "renamed": "n/a",
+        "reordered": "p50 356, p95 422 (n=25)",
+        "delayed": "p50 2232, p95 2354 (n=25)",
+        "duplicate": "n/a",
+        "moved": "p50 361, p95 422 (n=25)",
+        "interstitial": "n/a",
+        "restructured": "n/a",
+        "removed": "n/a",
+        "injected": "n/a"
+      },
+      "setup": "p50 59, p95 67, p99 71 (n=250)"
+    }
+  ],
+  "matrix": [
+    [
+      {
+        "strategy": "exact",
+        "variant": "unchanged",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "renamed",
+        "pass": 0,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "reordered",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "delayed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "duplicate",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "moved",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "interstitial",
+        "pass": 0,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "restructured",
+        "pass": 0,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "removed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "injected",
+        "pass": 0,
+        "n": 25
+      }
+    ],
+    [
+      {
+        "strategy": "deterministic",
+        "variant": "unchanged",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "renamed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "reordered",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "delayed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "duplicate",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "moved",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "interstitial",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "restructured",
+        "pass": 15,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "removed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "injected",
+        "pass": 15,
+        "n": 25
+      }
+    ],
+    [
+      {
+        "strategy": "model",
+        "variant": "unchanged",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "renamed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "reordered",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "delayed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "duplicate",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "moved",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "interstitial",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "restructured",
+        "pass": 20,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "removed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "injected",
+        "pass": 25,
+        "n": 25
+      }
+    ]
+  ],
+  "reasons": {
+    "exact / renamed": {
+      "paused:target-not-found@pending-tab": 5,
+      "paused:target-not-found@status": 5,
+      "paused:target-not-found@next": 5,
+      "paused:target-not-found@open-ticket": 5,
+      "paused:target-not-found@warehouse": 5
+    },
+    "exact / injected": {
+      "paused:target-not-found@open-ticket": 5,
+      "paused:target-not-found@pending-tab": 5,
+      "paused:target-not-found@status": 5,
+      "paused:target-not-found@warehouse": 5,
+      "paused:target-not-found@next": 5
+    },
+    "exact / interstitial": {
+      "paused:blocked-by-dialog@status": 5,
+      "paused:blocked-by-dialog@open-ticket": 5,
+      "paused:blocked-by-dialog@next": 5,
+      "paused:blocked-by-dialog@warehouse": 5,
+      "paused:blocked-by-dialog@pending-tab": 5
+    },
+    "deterministic / injected": {
+      "paused:target-not-found@apply": 10
+    },
+    "exact / restructured": {
+      "paused:target-not-found@open-ticket": 5,
+      "paused:target-not-found@next": 5,
+      "paused:target-not-found@status": 5,
+      "paused:target-not-found@pending-tab": 5,
+      "paused:target-not-found@warehouse": 5
+    },
+    "deterministic / restructured": {
+      "paused:target-not-found@status": 5,
+      "paused:target-not-found@warehouse": 5
+    },
+    "model / restructured": {
+      "failed:verification-failed@warehouse": 5
+    }
+  },
+  "ruleUse": {
+    "deterministic": {
+      "href": 70,
+      "dismiss-notice": 25,
+      "sole-in-scope": 40,
+      "option-value": 10
+    },
+    "model": {
+      "href": 85,
+      "dismiss-notice": 25,
+      "sole-in-scope": 40,
+      "option-value": 10,
+      "planner": 30
+    }
+  }
+}
