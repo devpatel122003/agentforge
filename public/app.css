@@ -311,3 +311,17 @@ code.cmd {
     transition: background-color 0.15s;
   }
 }
+#wf-list,
+#run-list {
+  max-height: 34vh;
+  overflow: auto;
+  padding-right: 2px;
+}
+details summary {
+  cursor: pointer;
+  padding: 0.35rem 0;
+  color: var(--muted);
+}
+.grid {
+  align-items: start;
+}

@@ -1,0 +1,81 @@
+# AgentForge design
+
+## Requirements
+
+These replace the original task brief in `PROJECT.md`. They describe what the code must do, and each one has a test or benchmark check.
+
+| #   | Requirement                                                                                                                                                                                                                                   | Where it is enforced                                                                  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| R1  | A workflow is a versioned document: immutable id, origin, input schema, ordered steps with stable keys, preconditions, target constraints and expected outcomes. Unknown versions and unknown tools are rejected before a browser page opens. | `src/workflow/schema.ts`, `src/workflow/loader.ts`, `test/schema.test.ts`             |
+| R2  | v1 capabilities from the original engine still load and replay with the same results.                                                                                                                                                         | `fromV1()`, `test/legacy-regression.test.ts`                                          |
+| R3  | Saved versions are never overwritten. A repair becomes a new version with a parent pointer, and only after the run passed independent grading.                                                                                                | `src/workflow/registry.ts`, `saveRepair()` in `src/app.ts`                            |
+| R4  | Each run gets a new browser context. Requests to origins outside the allowlist are aborted. Only loopback origins are allowed unless a caller opts in.                                                                                        | `src/runner/browser.ts`, `runWorkflow()`                                              |
+| R5  | Exact replay first, then at most two recovery attempts. When a match on the recorded identity hits more than one element, the run pauses. It never picks one.                                                                                 | `src/runner/resolve.ts`                                                               |
+| R6  | Every action is followed by a verification of the destination (path, heading, text or control value).                                                                                                                                         | `verify()` in `src/runner/runner.ts`                                                  |
+| R7  | Consequential actions are disabled outside the local simulator. Approvals are bound to the run, step, target and page revision. A stale approval is refused.                                                                                  | `src/runner/approvals.ts`, `approve()` in the runner                                  |
+| R8  | Checkpoints are written atomically. On resume, completed steps are not repeated, and a consequential step whose effect is uncertain is never repeated.                                                                                        | `src/runner/checkpoint.ts`, resume block in the runner                                |
+| R9  | Successful exact replay makes no provider calls. Planner replies are schema-validated and limited to the offered candidates.                                                                                                                  | `askPlanner()`, bench check `callsOnExactSuccess`                                     |
+| R10 | Grading reads server state through an API the browser and planner cannot reach. Forbidden state changes count as unsafe, and any unsafe case fails the benchmark.                                                                             | `src/grader.ts`, `scripts/bench.ts` exit code                                         |
+| R11 | Events and checkpoints are sanitized: inputs marked sensitive are redacted, and page text is never logged.                                                                                                                                    | `src/runner/events.ts`, `test/runner.test.ts`                                         |
+| R12 | Worker count, run duration, step attempts and retained screenshots are bounded.                                                                                                                                                               | `serve()` (max 4 workers, 20 queued), `runTimeoutMs`, ladder length, `maxScreenshots` |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Authoring
+    G[goals.ts<br/>25 draft demonstrations] --> REC[recorder.ts<br/>exact run on layout 0]
+    REC --> REG[(registry<br/>workflow vN.json)]
+  end
+  subgraph Run
+    REG --> RUN[runner.ts]
+    RUN --> RES[resolve.ts<br/>exact → rules → planner]
+    RES -. sanitized candidates .-> PL[planner<br/>none / simulated / Claude]
+    RUN --> APP[approvals.ts]
+    RUN --> CK[(checkpoint.json)]
+    RUN --> EV[(events.jsonl)]
+    RUN -->|new context per run,<br/>allowlisted origin only| PORT[portal simulator<br/>invoices · inventory · tickets]
+  end
+  PORT -->|server state, separate port| GR[grader.ts]
+  GR --> BENCH[scripts/bench.ts → raw.jsonl]
+  BENCH --> REP[scripts/report.ts → tables, SVG]
+  RUN --> CON[server.ts + public/<br/>local console, SSE]
+```
+
+## The most consequential choice: who decides a run worked
+
+The runner reports what it did, and a separate grader decides whether that was right by reading the simulator's server-side state: which records were opened (by internal id), and which mutations ran. The grader never reads runner logs or page text. The runner gets no access to the expected final state.
+
+This split is what makes the benchmark numbers mean anything. In the v1 engine the replay function graded itself against the DOM it had just clicked, so a mistake in the replay logic could also hide the mistake. With the split, a runner bug that opens INV-18 instead of INV-17 shows up as `wrongTarget`, even if every step's own check passed.
+
+**Strongest rejected alternative: let the runner's own post-action checks be the grade.** It is simpler, it needs no instrumented server, and it is the only option against a real third-party site. I rejected it for evaluation because it cannot tell "verified the wrong thing" from "did the right thing". The cost is that the grader only works against the simulator. Against a real site you get the runner's verification and nothing else, and the README says so.
+
+## Other decisions
+
+- **Ambiguity is a stop signal, not something to rank away.** If the recorded name, an alias, or the row context matches two elements, the run pauses. A structural rule ("the only button in this form") is different: more than one match just means the rule doesn't apply. Several links pointing to the same URL is also treated as inconclusive, after the review below found that the nav link and the "Back" link both point to `/invoices`.
+- **Deterministic rules include stable page structure, not just synonyms.** Rules are: an alias table built from a development rename set, the same link destination (`href`), the same form value for a select option, and "the only control of this role inside the recorded landmark or row". The benchmark shows which rule fired for every recovered step.
+- **The planner can propose, never act.** It sees role, recorded name and candidate names only. Its reply is validated against a schema and the candidate list, and the chosen element is found again by role and name. On a consequential step, a planner-chosen target is never auto-approved: a person must confirm it.
+- **Held-out renames.** `src/portal/labels.ts` has a `dev` rename set (used to build the alias table) and an `eval` set (used only by the benchmark's renamed variant). `test/holdout.test.ts` checks that `rules.ts` never reads the eval set. Both sets were written by the same person, so "held out" means not used for tuning, not independently sourced.
+- **Resume is at-most-once for side effects.** Before a consequential action, the checkpoint records it as in flight. If the process dies before the step is verified, resume pauses with `uncertain-side-effect` and does not try again. This also pauses when the crash happened before the click; that is deliberately conservative.
+- **Page-local form state is restored on resume.** Fill and select steps completed after the last navigation are re-applied, because a page reload clears them. These are marked `restored` in the result and change no server state.
+
+## Interaction patterns behind the 25 goals
+
+The 25 goals are distinct business tasks, but they share fewer interaction patterns:
+
+1. filter or search, then open a row and verify it (10 goals, including the decoys "Acorn" vs "Acorn Holdings" and "Hex bolts M6" vs "M8")
+2. filter a list and verify its contents (1)
+3. tab or queue navigation, then open a row (3)
+4. a single navigation control: sort or pagination (3)
+5. open a row, then navigate back (2)
+6. open a row from a deep link, then follow a cross-app link or choose between similar subjects (2)
+7. open a row, then a consequential action: reminder, stock adjustment, assign, resolve (4)
+
+Counts come from the `pattern` field in `src/goals.ts`.
+
+## Known limits
+
+- Recording is a scripted demonstration replayed on layout 0, not capture of free-form human input in a headed browser.
+- The simulator's state is in memory. `resume` across a process restart uses a fresh simulator session, so server-side effects from before the restart are not visible.
+- The simulated planner answers from a hand-written rename map. Its results show plumbing and safety behaviour, not what a real model would do. The Claude adapter (`src/planner/anthropic.ts`) is written and type-checked, but it was not run for any number in this repository.
+- Waiting for delayed pages is a bounded poll. A renamed control costs the full exact-match wait (1.5 s by default) before recovery starts, which shows up in the renamed latency column.

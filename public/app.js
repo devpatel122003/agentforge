@@ -11,6 +11,9 @@ const el = (tag, attrs = {}, ...kids) => {
   return e;
 };
 
+// replaceChildren() renders null as the text "null"; drop empty parts first.
+const put = (node, ...kids) => node.replaceChildren(...kids.flat().filter((k) => k != null));
+
 const state = {
   config: null,
   workflow: null,
@@ -54,7 +57,8 @@ async function loadWorkflows() {
   try {
     const { workflows, unrecorded } = await api("/api/workflows");
     status.textContent = workflows.length ? "" : "No recorded workflows yet. Record one below.";
-    $("#wf-list").replaceChildren(
+    put(
+      $("#wf-list"),
       ...workflows.map((w) =>
         el(
           "li",
@@ -67,18 +71,33 @@ async function loadWorkflows() {
           ),
         ),
       ),
-      ...unrecorded.map((g) =>
-        el(
-          "li",
-          {},
-          el(
-            "button",
-            { type: "button", onclick: (e) => recordWorkflow(g.id, e.currentTarget) },
-            "Record: " + g.id,
-            el("small", {}, `${g.app} · not recorded yet`),
-          ),
-        ),
-      ),
+      unrecorded.length
+        ? el(
+            "li",
+            {},
+            el(
+              "details",
+              {},
+              el("summary", {}, `Not recorded yet (${unrecorded.length})`),
+              el(
+                "ul",
+                { class: "list" },
+                ...unrecorded.map((g) =>
+                  el(
+                    "li",
+                    {},
+                    el(
+                      "button",
+                      { type: "button", onclick: (e) => recordWorkflow(g.id, e.currentTarget) },
+                      "Record: " + g.id,
+                      el("small", {}, g.app),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null,
     );
   } catch (e) {
     retryable(status, "Could not load workflows: " + e.message, loadWorkflows);
@@ -204,7 +223,7 @@ async function openRun(runId, live = false) {
   state.source?.close();
   $("#btn-repair").hidden = true;
   $("#run-summary").replaceChildren("Loading run…");
-  $("#timeline").focus();
+  $("#timeline").focus({ preventScroll: true });
   if (live) return stream(runId);
   try {
     const r = await api("/api/runs/" + runId);
@@ -253,7 +272,8 @@ function renderSummary(m) {
     ? `$${r.cost.knownUsd.toFixed(4)} known + ${r.cost.unknownCalls} call(s) of unknown cost`
     : `$${r.cost.knownUsd.toFixed(4)} (all known)`;
   const replay = `npx tsx src/cli.ts replay ${m.spec.workflowId} --version ${m.spec.version} --variant ${m.spec.variant} --layout ${m.spec.layout} --strategy ${m.spec.strategy}`;
-  $("#run-summary").replaceChildren(
+  put(
+    $("#run-summary"),
     el("p", {}, badge(r.outcome), " ", r.reason, r.stepKey ? ` at step ${r.stepKey}` : ""),
     r.detail ? el("p", {}, r.detail) : null,
     el(
