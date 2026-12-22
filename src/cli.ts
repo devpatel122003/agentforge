@@ -132,7 +132,7 @@ async function main() {
         variants.join("|") +
         " --layout 0-4 --strategy " +
         strategies.join("|") +
-        "\n         --planner none|simulated|anthropic [--live] [--approve simulator|deny]",
+        "\n         --planner none|simulated|gemini|anthropic [--live] [--approve simulator|deny]",
     );
     process.exitCode = cmd === "help" ? 0 : 2;
     return;

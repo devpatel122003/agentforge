@@ -187,8 +187,23 @@ export async function resolveTarget(c: ResolveCtx): Promise<Resolution> {
     scopeDesc = "row " + cells.join(" / ");
     scoped = true;
   } else if (t.landmark) {
+    // Recovery strategies stop waiting for a landmark that never comes (a form that lost its name)
+    // once the page shows a form-level stand-in for the target, checked as in the exact wait below.
+    const t0 = Date.now();
+    let checked = 0;
     await log.span("browser-wait", key, () =>
-      poll(async () => ((await page.getByRole(t.landmark!.role).count()) ? true : undefined), c.waitMs, c.signal),
+      poll(
+        async () => {
+          if (await page.getByRole(t.landmark!.role).count()) return true;
+          if (c.strategy !== "exact" && Date.now() - t0 >= Math.min(300, c.waitMs) && Date.now() - checked >= 100) {
+            checked = Date.now();
+            if (await hasStandIn(page, t, true)) return true;
+          }
+          return undefined;
+        },
+        c.waitMs,
+        c.signal,
+      ),
     );
     const l = await landmarkScope(page, t.landmark, c.strategy);
     scope = l.scope;
@@ -204,8 +219,12 @@ export async function resolveTarget(c: ResolveCtx): Promise<Resolution> {
 }
 
 /** A control in scope with the recorded destination, whatever its name. Read-only. */
-async function hasStandIn(scope: Scope, t: NonNullable<Step["target"]>): Promise<boolean> {
-  const { href, submits, optionValue, field } = t;
+async function hasStandIn(scope: Scope, t: NonNullable<Step["target"]>, pageWide = false): Promise<boolean> {
+  // Page-wide, a link with the recorded target proves little: the nav bar can link to the same page
+  // while the recorded "Back" link is still rendering. Form evidence (field name, submit path,
+  // option value) is specific to the form, so it still counts.
+  const { submits, optionValue, field } = t;
+  const href = pageWide ? undefined : t.href;
   if (!href && !submits && !optionValue && !field) return false;
   return scope
     .locator("a[href], button, input, select, textarea")
@@ -262,7 +281,8 @@ async function resolveControl(
   // Recovery strategies stop waiting for the recorded name early only when the page already shows
   // a stand-in: a control with the recorded destination (same link target, same form submit path,
   // same option value, same form field name) under another name. That is what a rename looks like. A control that is
-  // just late has no stand-in yet, so the full wait applies, as it does for exact replay.
+  // just late has no stand-in yet, so the full wait applies, as it does for exact replay. Without a recorded
+  // scope the check is page-wide and ignores link targets (see hasStandIn).
   if (t.inMenu) await openMenus(scope);
   const exact = byName(name);
   const settleMs = Math.min(300, c.waitMs);
@@ -274,9 +294,9 @@ async function resolveControl(
         async () => {
           const n = await exact.count();
           if (n) return n;
-          if (c.strategy !== "exact" && scoped && Date.now() - t0 >= settleMs && Date.now() - checkedStandIn >= 100) {
+          if (c.strategy !== "exact" && Date.now() - t0 >= settleMs && Date.now() - checkedStandIn >= 100) {
             checkedStandIn = Date.now();
-            if (await hasStandIn(scope, t)) return 0;
+            if (await hasStandIn(scope, t, !scoped)) return 0;
           }
           return undefined;
         },

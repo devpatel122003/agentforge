@@ -139,3 +139,46 @@ describe("select whose option values were renumbered", () => {
     expect(det.st.mutations).toHaveLength(0);
   }, 60_000);
 });
+
+describe("form that lost its name", () => {
+  it("stops waiting once a form-level stand-in is on the page, but still waits for late content", async () => {
+    // Timing profile at 90bc8f1: on restructured pages the filter form has no name, so each filter
+    // step waited 1.5 s for the form and another 1.5 s for the recorded label (about 10 s per run).
+    const g = goal("invoice-overdue-lookup");
+    const waits = new Map<string, number>();
+    const sessionId = w.portal.createSession({ layout: 2, variant: "restructured", simulator: true });
+    const result = await runWorkflow({
+      workflow: w.registry.get(g.id),
+      inputs: g.inputs,
+      strategy: "model",
+      browser: w.browser,
+      origin: w.portal.origin,
+      sessionId,
+      planner: simulatedPlanner(),
+      approver: simulatorAutoApprove,
+      simulator: true,
+      onEvent: (e) => {
+        if (e.type === "span" && e.reason === "browser-wait" && e.stepKey)
+          waits.set(e.stepKey, (waits.get(e.stepKey) ?? 0) + Number(e.ms ?? 0));
+      },
+    });
+    expect(result.outcome).toBe("completed");
+    expect(grade(g, "restructured", await fetchState(w.portal.graderOrigin, sessionId), result).pass).toBe(true);
+    // The customer box keeps name="customer": a stand-in, so no full wait.
+    expect(waits.get("customer") ?? 0).toBeLessThan(1500);
+    // Late content has no stand-in yet, so delayed pages still complete with exact matches.
+    for (const id of [
+      "invoice-overdue-lookup",
+      "invoice-next-page",
+      "ticket-pending-queue",
+      "invoice-open-and-return",
+    ]) {
+      const det = await run(id, "delayed", "deterministic");
+      expect(det.result.outcome, id).toBe("completed");
+      expect(
+        det.result.steps.every((s) => !s.rule || s.rule === "exact"),
+        id,
+      ).toBe(true);
+    }
+  }, 120_000);
+});
