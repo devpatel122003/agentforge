@@ -12,6 +12,7 @@ import { runWorkflow, type RunOptions, type RunResult } from "./runner/runner.js
 import type { Strategy } from "./runner/resolve.js";
 import type { Approver } from "./runner/approvals.js";
 import { simulatedPlanner, noPlanner } from "./planner/providers.js";
+import { geminiPlanner } from "./planner/gemini.js";
 import { anthropicPlanner } from "./planner/anthropic.js";
 import type { Planner } from "./planner/types.js";
 import { fetchState, grade, type Grade } from "./grader.js";
@@ -72,6 +73,10 @@ export function makePlanner(name: string, live: boolean, model?: string): Planne
   if (name === "anthropic") {
     if (!live) throw new Error("the anthropic planner makes paid network calls; pass --live to allow it");
     return anthropicPlanner({ model });
+  }
+  if (name === "gemini") {
+    if (!live) throw new Error("the gemini planner makes network calls to a real model; pass --live to allow it");
+    return geminiPlanner({ model });
   }
   throw new Error("unknown planner " + name);
 }
