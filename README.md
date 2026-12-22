@@ -83,12 +83,12 @@ The demo replays a five-step invoice lookup four times: on the original page, on
 
 ## Trace a replay through the code
 
-| Decision | Source | What to look for |
-| --- | --- | --- |
-| Which element matches the recorded action? | [Target resolver](src/runner/resolve.ts) | Exact matches, aliases, link destinations and field matches |
-| When does a proposed action need review? | [Approvals](src/runner/approvals.ts) | Conditions checked before continuing a workflow |
-| Where can execution resume? | [Checkpoint handling](src/runner/checkpoint.ts) | State carried into a later attempt |
-| How is a model consulted? | [Planner implementations](src/planner/) | The provider interface and prompt construction |
+| Decision                                   | Source                                          | What to look for                                            |
+| ------------------------------------------ | ----------------------------------------------- | ----------------------------------------------------------- |
+| Which element matches the recorded action? | [Target resolver](src/runner/resolve.ts)        | Exact matches, aliases, link destinations and field matches |
+| When does a proposed action need review?   | [Approvals](src/runner/approvals.ts)            | Conditions checked before continuing a workflow             |
+| Where can execution resume?                | [Checkpoint handling](src/runner/checkpoint.ts) | State carried into a later attempt                          |
+| How is a model consulted?                  | [Planner implementations](src/planner/)         | The provider interface and prompt construction              |
 
 The resolver exposes three strategies named `exact`, `deterministic` and `model`. To isolate a regression, replay the same task against the same page variant and change only the strategy. Inspect the first step where the selected target differs. A successful final screen can conceal a wrong intermediate action.
 
