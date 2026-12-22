@@ -43,6 +43,16 @@ flowchart LR
   RUN --> CON[server.ts + public/<br/>local console, SSE]
 ```
 
+## How a run works
+
+- **Find, act, verify.** Each step finds its control by role and accessible name, acts, then checks the expected page, heading, text or value. Exact replay comes first. Then at most two recovery attempts: open collapsed menus and an alias table, then page structure (same link target, same form field name, same option value, the only control in the recorded form or row), then the planner if one is enabled. A plain notice dialog with one button is closed; anything else that blocks the page stops the run.
+- **Waiting.** Exact replay waits up to 1.5 s for the recorded name, because pages render late. Recovery strategies stop waiting early only when the page already shows a stand-in: a control with the recorded link target, submit path, option value or field name under another name. A control that is simply late has no stand-in, so it still gets the full wait. On renamed pages this took the median deterministic run from 3,450 ms to 961 ms, with all delayed cases still passing ([timing runs](../BENCHMARKS.md#cutting-the-wait-before-recovery)).
+- **Pause instead of guessing.** Two matches on the recorded name, an alias or the row cells stop the run with `ambiguous-target`. A confirmation page the recording never saw stops it with `confirmation-required`.
+- **Page text is data.** The planner only sees control names, wrapped as untrusted data. A planner pick must stay in the recorded part of the app (links) and submit to the recorded place (buttons), so a fooled planner cannot send the run somewhere else.
+- **Approvals.** Consequential steps (sending a reminder, closing an issue; for recorded clicks, anything that posts a form) only run against the simulator or a throwaway local instance, and need an approval tied to the run, step, target and a hash of the page. Unattended runs only approve controls found by their recorded name or a known alias, never ones found by structure or a planner.
+- **Checkpoints.** Written atomically. A consequential step is marked in flight before the click, so a crash never causes a second click.
+- **Grading.** The simulator logs page views and changes per session, and the grader reads that log on a port the browser can't reach. For Gitea, grading reads the REST API.
+
 ## The most consequential choice: who decides a run worked
 
 The runner reports what it did, and a separate grader decides whether that was right by reading the simulator's server-side state: which records were opened (by internal id), and which mutations ran. The grader never reads runner logs or page text. The runner gets no access to the expected final state.
