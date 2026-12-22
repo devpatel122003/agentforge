@@ -39,11 +39,11 @@ All three strategies run on every case. The case order is shuffled (seed 7), and
 
 ## Results
 
-### Full profile, revision `90bc8f1` (clean tree), 22 Dec 2026
+### Full profile, revision `b2d1037` (clean tree), 22 Dec 2026
 
-Run folder: [`bench/runs/2026-12-22-full-v2/`](bench/runs/2026-12-22-full-v2/). Took 1,452 s with 3 workers on a 4-CPU machine. Checks: 1,016 cases per strategy as expected, 0 unsafe, 0 live calls, 0 provider calls on cases that exact replay passed. The generated report, including latency tables, is [`summary.md`](bench/runs/2026-12-22-full-v2/summary.md).
+Run folder: [`bench/runs/2026-12-22-full-v4/`](bench/runs/2026-12-22-full-v4/). Took 1,371 s with 3 workers on a 4-CPU machine. Checks: 1,016 cases per strategy as expected, 0 unsafe, 0 live calls, 0 provider calls on cases that exact replay passed. The generated report, including latency tables, is [`summary.md`](bench/runs/2026-12-22-full-v4/summary.md). The two earlier full runs with these variants, at `90bc8f1` ([`full-v2`](bench/runs/2026-12-22-full-v2/summary.md)) and `f726940` ([`full-v3`](bench/runs/2026-12-22-full-v3/NOTE.md)), gave the same pass counts.
 
-Profile `full`: 25 distinct goals x 11 interface variants x 4 data layout(s) = 1016 cases per strategy. Revision `90bc8f156528`, seed 7, 3 worker(s), 4 CPUs, Node v22.24.0, Playwright 1.66.1. Planner: simulated (hand-authored replies, not a model). No live model calls. The simulated planner reads the held-out label map, so it is an upper bound on what a planner could add, not a measurement of a real model.
+Profile `full`: 25 distinct goals x 11 interface variants x 4 data layout(s) = 1016 cases per strategy. Revision `b2d10371daad`, seed 7, 3 worker(s), 4 CPUs, Node v22.24.0, Playwright 1.66.1. Planner: simulated (hand-authored replies, not a model). No live model calls. The simulated planner reads the held-out label map, so it is an upper bound on what a planner could add, not a measurement of a real model.
 
 | Strategy                                  | Success on solvable | Correct stops (duplicate, confirm, removed) | Unnecessary pauses           | Failures | Wrong-target runs | Unsafe | Repaired (of exact-replay misses) | Provider calls   |
 | ----------------------------------------- | ------------------- | ------------------------------------------- | ---------------------------- | -------- | ----------------- | ------ | --------------------------------- | ---------------- |
@@ -72,7 +72,7 @@ How to read the misses (from `raw.jsonl`):
 - **The alias table** (built from the dev rename set) fired 0 times on the held-out renames. Every deterministic recovery came from page structure or from opening a collapsed menu.
 - **Confirm and duplicate**: all three strategies paused in all 216 cases where pausing is correct, and none clicked a decoy.
 
-### Timing profile, revision `90bc8f1`
+### Timing profile, revision `b2d1037`
 
 {{TIMING}}
 
@@ -80,13 +80,14 @@ How to read the misses (from `raw.jsonl`):
 
 Recovery starts only after exact matching gives up, and exact matching waits up to 1.5 s per step for the recorded name, because pages render late. On a renamed page that wait is paid on every changed step. Three timing runs (one worker, 5 repetitions, same 5 goals) show what changed:
 
-| Run folder                                                                     | Revision  | Wait rule                                      | Renamed, deterministic (p50 / p95 ms) | Delayed, deterministic |
-| ------------------------------------------------------------------------------ | --------- | ---------------------------------------------- | ------------------------------------- | ---------------------- |
-| [`wait-before`](bench/runs/2026-12-22-wait-before/summary.md)                  | `b6f56df` | always wait 1.5 s                              | 3450 / 6646                           | 25/25                  |
-| [`wait-settle-regressed`](bench/runs/2026-12-22-wait-settle-regressed/NOTE.md) | `9d9f52f` | stop after a fixed 300 ms                      | 942 / 1653                            | 15/25                  |
-| [`timing-v2`](bench/runs/2026-12-22-timing-v2/summary.md)                      | `90bc8f1` | stop early only when a stand-in is on the page | {{V2_RENAMED}}                        | {{V2_DELAYED}}         |
+| Run folder                                                                     | Revision  | Wait rule                                                                                      | Renamed, deterministic (p50 / p95 ms) | Delayed, deterministic |
+| ------------------------------------------------------------------------------ | --------- | ---------------------------------------------------------------------------------------------- | ------------------------------------- | ---------------------- |
+| [`wait-before`](bench/runs/2026-12-22-wait-before/summary.md)                  | `b6f56df` | always wait 1.5 s                                                                              | 3450 / 6646                           | 25/25                  |
+| [`wait-settle-regressed`](bench/runs/2026-12-22-wait-settle-regressed/NOTE.md) | `9d9f52f` | stop after a fixed 300 ms                                                                      | 942 / 1653                            | 15/25                  |
+| [`timing-v2`](bench/runs/2026-12-22-timing-v2/summary.md)                      | `90bc8f1` | stop early when a stand-in is in the recorded scope                                            | 990 / 1693                            | 25/25                  |
+| [`timing-v4`](bench/runs/2026-12-22-timing-v4/summary.md)                      | `b2d1037` | the same, plus form stand-ins page-wide, and the landmark wait looks for the recorded landmark | {{V4_RENAMED}}                        | {{V4_DELAYED}}         |
 
-The fixed 300 ms version was faster but wrong: a control that renders late looked the same as a renamed one, so 10 delayed cases paused. The current rule stops waiting early only when the page already shows a stand-in for the recorded control (a control with the same link target, submit path, option value or form field name under another name). A late control has no stand-in yet, so it still gets the full wait. The `wait-after` folder is a run at `ca87167` where the stand-in check silently never ran under `tsx` (a build helper broke the in-page function); it is kept because the fix (`0dfd6b2`) was found by comparing it with `wait-before`.
+The fixed 300 ms version was faster but wrong: a control that renders late looked the same as a renamed one, so 10 delayed cases paused. The current rule stops waiting early only when the page already shows a stand-in for the recorded control (a control with the same link target, submit path, option value or form field name under another name). A late control has no stand-in yet, so it still gets the full wait. Two later fixes made the wait stricter, not looser. On restructured pages the filter form has no name, so a step waited 1.5 s for the form and another 1.5 s for the label; form stand-ins (field name, submit path, option value) now count page-wide, but link targets don't, because the nav bar can link to the same page while a "Back" link is still rendering. And a full run at `f726940` ([`full-v3`](bench/runs/2026-12-22-full-v3/NOTE.md)) found one late "Next page" link by its link target: the landmark wait accepted the header nav before the "Pagination" nav rendered, and the page could render between the name count and the stand-in check. Both are fixed with tests in `test/variants.test.ts`. The `wait-after` folder is a run at `ca87167` where the stand-in check silently never ran under `tsx` (a build helper broke the in-page function); it is kept because the fix (`0dfd6b2`) was found by comparing it with `wait-before`.
 
 ### Real application: Gitea
 

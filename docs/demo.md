@@ -13,7 +13,7 @@ A recording of this was not committed. The images in `docs/img/` are real captur
 | 0:52 to 1:05 | `docs/img/approval.png`                                                           | "Consequential actions need an approval bound to this run, this button and this page revision. If the page changes, the approval is void."                                                                                                                |
 | 1:05 to 1:15 | README results table and `matrix.svg`                                             | "Across 1,016 cases per strategy and eleven kinds of change, rules alone finished 640 of 800 solvable cases, against 372 for exact replay, with no model calls and nothing unsafe. Actions that change data and weren't found by name wait for a person." |
 
-The numbers in the last line come from `bench/runs/2026-12-22-full-v2/`. If you rerun the benchmark, update them from the new summary.
+The numbers in the last line come from `bench/runs/2026-12-22-full-v4/`. If you rerun the benchmark, update them from the new summary.
 
 ## Reproduce the captures
 

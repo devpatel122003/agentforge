@@ -189,8 +189,9 @@ export async function resolveTarget(c: ResolveCtx): Promise<Resolution> {
   } else if (t.landmark) {
     // Wait for the recorded landmark (or, for recovery strategies, an alias of its name), not for any
     // landmark of that role: the header nav is there before a late "Pagination" nav renders. Recovery
-    // strategies stop waiting early once the page shows a stand-in for the target (a renamed
-    // landmark, or a form that lost its name), checked as in the exact wait below.
+    // strategies stop waiting early once a landmark of the recorded role holds a stand-in for the
+    // target (the landmark was renamed), or, after the settle time, once the page does (a form that
+    // lost its name). Stand-ins are checked as in the exact wait below.
     const lm = t.landmark;
     const lmNames = [lm.name, ...(c.strategy === "exact" ? [] : aliasesFor(lm.name))];
     const t0 = Date.now();
@@ -199,7 +200,10 @@ export async function resolveTarget(c: ResolveCtx): Promise<Resolution> {
       poll(
         async () => {
           for (const n of lmNames) if (await page.getByRole(lm.role, { name: n, exact: true }).count()) return true;
-          if (c.strategy !== "exact" && Date.now() - t0 >= Math.min(300, c.waitMs) && Date.now() - checked >= 100) {
+          if (c.strategy === "exact") return undefined;
+          // A stand-in inside a landmark of the recorded role is a renamed landmark: no need to wait.
+          if (await hasStandIn(page.getByRole(lm.role), t)) return true;
+          if (Date.now() - t0 >= Math.min(300, c.waitMs) && Date.now() - checked >= 100) {
             checked = Date.now();
             if (await hasStandIn(page, t)) return true;
           }

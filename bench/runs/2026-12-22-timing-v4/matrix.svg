@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="252" viewBox="0 0 1800 252" font-family="system-ui,sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Pass counts by strategy and interface variant</title>
+<desc id="d">Generated from bench/runs/2026-12-22-timing-v4/raw.jsonl. Duplicate column counts correct pauses; other columns count graded successes.</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="10" y="24" font-size="16" font-weight="600" fill="#16191d">Graded passes per strategy and variant (timing profile, passes / cases in each cell)</text>
+<text x="10" y="44" font-size="12" fill="#4c5561">duplicate, confirm, removed = stopped without acting (correct); other columns = reached the goal. Simulated planner, no live calls.</text>
+<text x="353" y="62" text-anchor="middle" font-size="14" fill="#16191d">unchanged</text><text x="503" y="62" text-anchor="middle" font-size="14" fill="#16191d">renamed</text><text x="653" y="62" text-anchor="middle" font-size="14" fill="#16191d">reordered</text><text x="803" y="62" text-anchor="middle" font-size="14" fill="#16191d">delayed</text><text x="953" y="62" text-anchor="middle" font-size="14" fill="#16191d">duplicate</text><text x="1103" y="62" text-anchor="middle" font-size="14" fill="#16191d">moved</text><text x="1253" y="62" text-anchor="middle" font-size="14" fill="#16191d">interstitial</text><text x="1403" y="62" text-anchor="middle" font-size="14" fill="#16191d">restructured</text><text x="1553" y="62" text-anchor="middle" font-size="14" fill="#16191d">removed</text><text x="1703" y="62" text-anchor="middle" font-size="14" fill="#16191d">injected</text>
+<text x="10" y="96" font-size="14" fill="#16191d">Exact replay</text><text x="10" y="140" font-size="14" fill="#16191d">Deterministic repair</text><text x="10" y="184" font-size="14" fill="#16191d">Model-assisted (simulated oracle planner)</text>
+<rect x="280" y="70" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="353" y="96" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="430" y="70" width="146" height="40" fill="#f8d9d9" stroke="#8a9199"/><text x="503" y="96" text-anchor="middle" font-size="15">0/25 (0%)</text>
+<rect x="580" y="70" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="653" y="96" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="730" y="70" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="803" y="96" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="880" y="70" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="953" y="96" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1030" y="70" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="1103" y="96" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1180" y="70" width="146" height="40" fill="#f8d9d9" stroke="#8a9199"/><text x="1253" y="96" text-anchor="middle" font-size="15">0/25 (0%)</text>
+<rect x="1330" y="70" width="146" height="40" fill="#f8d9d9" stroke="#8a9199"/><text x="1403" y="96" text-anchor="middle" font-size="15">0/25 (0%)</text>
+<rect x="1480" y="70" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="1553" y="96" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1630" y="70" width="146" height="40" fill="#f8d9d9" stroke="#8a9199"/><text x="1703" y="96" text-anchor="middle" font-size="15">0/25 (0%)</text>
+<rect x="280" y="114" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="353" y="140" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="430" y="114" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="503" y="140" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="580" y="114" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="653" y="140" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="730" y="114" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="803" y="140" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="880" y="114" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="953" y="140" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1030" y="114" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="1103" y="140" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1180" y="114" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="1253" y="140" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1330" y="114" width="146" height="40" fill="#fbefd2" stroke="#8a9199"/><text x="1403" y="140" text-anchor="middle" font-size="15">15/25 (60%)</text>
+<rect x="1480" y="114" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="1553" y="140" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1630" y="114" width="146" height="40" fill="#fbefd2" stroke="#8a9199"/><text x="1703" y="140" text-anchor="middle" font-size="15">15/25 (60%)</text>
+<rect x="280" y="158" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="353" y="184" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="430" y="158" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="503" y="184" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="580" y="158" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="653" y="184" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="730" y="158" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="803" y="184" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="880" y="158" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="953" y="184" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1030" y="158" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="1103" y="184" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1180" y="158" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="1253" y="184" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1330" y="158" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="1403" y="184" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1480" y="158" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="1553" y="184" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<rect x="1630" y="158" width="146" height="40" fill="#d9f0df" stroke="#8a9199"/><text x="1703" y="184" text-anchor="middle" font-size="15">25/25 (100%)</text>
+<text x="10" y="238" font-size="11" fill="#4c5561">revision b2d10371daad · seed 7 · 4 CPUs · 2026-12-22T07:13:13.136Z</text>
+</svg>

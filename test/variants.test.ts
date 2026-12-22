@@ -212,3 +212,30 @@ describe("landmark that renders late", () => {
     expect(waits[0]).toBeGreaterThanOrEqual(250);
   }, 60_000);
 });
+
+describe("renamed landmark", () => {
+  it("stops waiting for the recorded landmark once a landmark of that role holds a stand-in", async () => {
+    // Timing run at b2d1037: a renamed "Filters" form made each filter step wait the 300 ms settle
+    // time for the landmark before the stand-in check, about 900 ms on a three-step filter task.
+    const g = goal("invoice-overdue-lookup");
+    const waits = new Map<string, number>();
+    const sessionId = w.portal.createSession({ layout: 2, variant: "renamed", simulator: true });
+    const result = await runWorkflow({
+      workflow: w.registry.get(g.id),
+      inputs: g.inputs,
+      strategy: "deterministic",
+      browser: w.browser,
+      origin: w.portal.origin,
+      sessionId,
+      planner: simulatedPlanner(),
+      approver: simulatorAutoApprove,
+      simulator: true,
+      onEvent: (e) => {
+        if (e.type === "span" && e.reason === "browser-wait" && e.stepKey)
+          waits.set(e.stepKey, (waits.get(e.stepKey) ?? 0) + Number(e.ms ?? 0));
+      },
+    });
+    expect(result.outcome).toBe("completed");
+    expect(waits.get("status") ?? 0).toBeLessThan(500);
+  }, 60_000);
+});

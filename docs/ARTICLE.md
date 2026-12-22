@@ -1,6 +1,6 @@
 # How much browser recovery can deterministic rules handle before a model helps?
 
-_Draft, not published. Numbers come from the run folders named in `BENCHMARKS.md`: the simulator benchmark at revision `90bc8f1`, the Gitea benchmark at `2e54dc5` and the live model run at `1ba0f56`. The "simulated planner" row uses hand-written answers, not a live model._
+_Draft, not published. Numbers come from the run folders named in `BENCHMARKS.md`: the simulator benchmark at revision `b2d1037`, the Gitea benchmark at `2e54dc5` and the live model run at `1ba0f56`. The "simulated planner" row uses hand-written answers, not a live model._
 
 ## The setup
 
