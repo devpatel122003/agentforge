@@ -1,8 +1,8 @@
 import { chromium, type Browser, type BrowserContext } from "playwright";
 
 /** Launch Chromium. Set CHROME to use an already-installed binary. */
-export function launchBrowser(): Promise<Browser> {
-  return chromium.launch({ executablePath: process.env.CHROME || undefined });
+export function launchBrowser(o: { headed?: boolean } = {}): Promise<Browser> {
+  return chromium.launch({ executablePath: process.env.CHROME || undefined, headless: !o.headed });
 }
 
 /**

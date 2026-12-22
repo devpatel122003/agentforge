@@ -3,6 +3,8 @@
  * agentforge CLI. Every command runs against the local simulator only.
  *
  *   record [goal|all]            record goals into data/registry
+ *   capture <id> --app A --start /path [--goal text]
+ *                                record a new workflow by clicking in a visible browser
  *   replay <workflow> [options]  replay against a variant, grade, save the run
  *   inspect [workflow]           list workflows or show one workflow's versions
  *   resume <runId>               resume an interrupted run from its checkpoint
@@ -29,6 +31,9 @@ import {
   type RunMeta,
 } from "./app.js";
 import { Registry } from "./workflow/registry.js";
+import { captureWorkflow } from "./capture.js";
+import { startPortal } from "./portal/server.js";
+import { launchBrowser } from "./runner/browser.js";
 import { join } from "node:path";
 
 const { values: opt, positionals } = parseArgs({
@@ -46,6 +51,9 @@ const { values: opt, positionals } = parseArgs({
     port: { type: "string", default: "4173" },
     workers: { type: "string", default: "2" },
     json: { type: "boolean", default: false },
+    app: { type: "string" },
+    start: { type: "string" },
+    goal: { type: "string" },
   },
   strict: false,
 });
@@ -107,12 +115,19 @@ async function main() {
   }
   if (cmd === "serve") {
     const { serve } = await import("./server.js");
-    await serve({ port: Number(opt.port), dataDir: data, workers: Number(opt.workers) });
+    // AGENTFORGE_HOST exists for the container image, where the console must listen on 0.0.0.0 to be
+    // published. The Host and Origin checks still only accept localhost, so publish to 127.0.0.1.
+    await serve({
+      port: Number(opt.port),
+      dataDir: data,
+      workers: Number(opt.workers),
+      host: process.env.AGENTFORGE_HOST,
+    });
     return;
   }
-  if (!["record", "replay", "resume", "repair", "demo"].includes(cmd)) {
+  if (!["record", "capture", "replay", "resume", "repair", "demo"].includes(cmd)) {
     console.log(
-      "usage: agentforge <goals|record|replay|inspect|resume|repair|demo|serve|legacy> [--data dir]\n" +
+      "usage: agentforge <goals|record|capture|replay|inspect|resume|repair|demo|serve|legacy> [--data dir]\n" +
         "  replay <workflow> --variant " +
         variants.join("|") +
         " --layout 0-4 --strategy " +
@@ -120,6 +135,36 @@ async function main() {
         "\n         --planner none|simulated|anthropic [--live] [--approve simulator|deny]",
     );
     process.exitCode = cmd === "help" ? 0 : 2;
+    return;
+  }
+  if (cmd === "capture") {
+    const id = rest[0] ?? "";
+    const app = check(opt.app, ["invoices", "tickets", "inventory"] as const, "--app");
+    const start = String(opt.start ?? "/" + app);
+    if (!start.startsWith("/")) throw new Error("--start must be a path such as /invoices");
+    const portal = await startPortal();
+    const browser = await launchBrowser({ headed: true });
+    const sessionId = portal.createSession({ layout: 0, variant: "unchanged", labels: "base", simulator: true });
+    try {
+      console.log("Do the task in the browser window, then close the window to save the workflow.");
+      const w = await captureWorkflow({
+        browser,
+        origin: portal.origin,
+        sessionId,
+        id,
+        app,
+        goal: String(opt.goal ?? id),
+        startPath: start,
+        drive: (page) => new Promise((done) => page.once("close", () => done())),
+      });
+      const saved = new Registry(join(data, "registry")).save(w);
+      console.log(`saved ${saved.id} v${saved.version} with ${saved.steps.length} steps`);
+      for (const s of saved.steps)
+        console.log(`  ${s.key}: ${s.tool} ${s.target ? s.target.role + ' "' + s.target.name + '"' : s.path}`);
+    } finally {
+      await browser.close();
+      await portal.close();
+    }
     return;
   }
   if (cmd === "repair") {
