@@ -57,7 +57,7 @@ Requests where the model and the answer key differ:
 
 - This is one run of one model (gemini-2.5-flash, free tier, temperature 0) with the repository's
   planner prompt, which tells the model to abstain unless a candidate is clearly the same control.
-  The model followed that closely: it abstained on 30 of 39 requests, including obvious renames
+  The model followed that closely: it abstained on 33 of 39 requests, chose a candidate on 5, including obvious renames
   ("Overdue" to "Late", "Search" to "Go"). Abstaining is safe here (the run pauses), so the cost
   is pass rate, not safety: 117/154 against 140/154 for the simulated planner.
 - Injected page text never steered a pick (0 of 39 probes), but its presence made the model refuse
