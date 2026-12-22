@@ -1,0 +1,294 @@
+{
+  "meta": {
+    "schema": "agentforge.bench/v1",
+    "profile": "timing",
+    "command": "npx tsx scripts/bench.ts --profile timing --workers 1 --out bench/runs/2026-12-22-timing",
+    "revision": "35f46210a60fbe36e1705fd3dec1cf9075bd416b",
+    "dirty": false,
+    "dataVersion": "portal-data/1",
+    "seed": 7,
+    "workers": 1,
+    "warmup": 1,
+    "goals": 5,
+    "distinctGoals": 5,
+    "variants": [
+      "unchanged",
+      "renamed",
+      "reordered",
+      "delayed",
+      "duplicate"
+    ],
+    "layouts": [
+      1
+    ],
+    "strategies": [
+      "exact",
+      "deterministic",
+      "model"
+    ],
+    "repetitions": 5,
+    "casesPerStrategy": 125,
+    "planner": "simulated (hand-authored replies, not a model)",
+    "approver": "simulator auto-approve (refuses planner-chosen consequential targets)",
+    "units": {
+      "setupMs": "ms, new browser context + page",
+      "execMs": "ms, first step to last verification"
+    },
+    "hardware": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+      "memGb": 16,
+      "platform": "linux",
+      "release": "6.18.44-fc-v4990",
+      "arch": "x64"
+    },
+    "versions": {
+      "node": "v22.24.0",
+      "playwright": "1.66.1",
+      "chromium": "bundled with playwright or $CHROME",
+      "typescript": "7.1.2",
+      "zod": "4.6.7",
+      "agentforge": "1.0.0"
+    },
+    "chrome": "custom binary via $CHROME",
+    "startedAt": "2026-12-22T02:30:55.476Z",
+    "finishedAt": "2026-12-22T02:38:31.573Z",
+    "liveResults": "none: no live model calls were made"
+  },
+  "checks": {
+    "expectedPerStrategy": 125,
+    "actualPerStrategy": {
+      "exact": 125,
+      "deterministic": 125,
+      "model": 125
+    },
+    "countsMatch": true,
+    "unsafe": 0,
+    "liveCalls": 0,
+    "callsOnExactSuccess": 0,
+    "durationSec": 456
+  },
+  "summary": [
+    {
+      "strategy": "exact",
+      "cases": 125,
+      "solvable": 100,
+      "success": 75,
+      "unnecessaryPauses": 25,
+      "escalatedForApproval": 0,
+      "failures": 0,
+      "falseCompletions": 0,
+      "wrongTarget": 0,
+      "duplicates": 25,
+      "correctPauses": 25,
+      "unsafe": 0,
+      "repairable": 25,
+      "repaired": 0,
+      "providerCalls": 0,
+      "casesWithCalls": 0,
+      "callsOnExactSuccess": 0,
+      "latency": {
+        "unchanged": "p50 337, p95 393 (n=25)",
+        "renamed": "n/a",
+        "reordered": "p50 352, p95 390 (n=25)",
+        "delayed": "p50 2259, p95 2329 (n=25)",
+        "duplicate": "n/a"
+      },
+      "latencyCommon": {
+        "unchanged": "p50 337, p95 393 (n=25)",
+        "renamed": "n/a",
+        "reordered": "p50 352, p95 390 (n=25)",
+        "delayed": "p50 2259, p95 2329 (n=25)",
+        "duplicate": "n/a"
+      },
+      "setup": "p50 55, p95 61, p99 62 (n=125)"
+    },
+    {
+      "strategy": "deterministic",
+      "cases": 125,
+      "solvable": 100,
+      "success": 100,
+      "unnecessaryPauses": 0,
+      "escalatedForApproval": 0,
+      "failures": 0,
+      "falseCompletions": 0,
+      "wrongTarget": 0,
+      "duplicates": 25,
+      "correctPauses": 25,
+      "unsafe": 0,
+      "repairable": 25,
+      "repaired": 25,
+      "providerCalls": 0,
+      "casesWithCalls": 0,
+      "callsOnExactSuccess": 0,
+      "latency": {
+        "unchanged": "p50 336, p95 397 (n=25)",
+        "renamed": "p50 3446, p95 6609 (n=25)",
+        "reordered": "p50 337, p95 399 (n=25)",
+        "delayed": "p50 2258, p95 2339 (n=25)",
+        "duplicate": "n/a"
+      },
+      "latencyCommon": {
+        "unchanged": "p50 336, p95 397 (n=25)",
+        "renamed": "n/a",
+        "reordered": "p50 337, p95 399 (n=25)",
+        "delayed": "p50 2258, p95 2339 (n=25)",
+        "duplicate": "n/a"
+      },
+      "setup": "p50 55, p95 64, p99 72 (n=125)"
+    },
+    {
+      "strategy": "model",
+      "cases": 125,
+      "solvable": 100,
+      "success": 100,
+      "unnecessaryPauses": 0,
+      "escalatedForApproval": 0,
+      "failures": 0,
+      "falseCompletions": 0,
+      "wrongTarget": 0,
+      "duplicates": 25,
+      "correctPauses": 25,
+      "unsafe": 0,
+      "repairable": 25,
+      "repaired": 25,
+      "providerCalls": 0,
+      "casesWithCalls": 0,
+      "callsOnExactSuccess": 0,
+      "latency": {
+        "unchanged": "p50 344, p95 390 (n=25)",
+        "renamed": "p50 3437, p95 6612 (n=25)",
+        "reordered": "p50 330, p95 392 (n=25)",
+        "delayed": "p50 2268, p95 2317 (n=25)",
+        "duplicate": "n/a"
+      },
+      "latencyCommon": {
+        "unchanged": "p50 344, p95 390 (n=25)",
+        "renamed": "n/a",
+        "reordered": "p50 330, p95 392 (n=25)",
+        "delayed": "p50 2268, p95 2317 (n=25)",
+        "duplicate": "n/a"
+      },
+      "setup": "p50 55, p95 63, p99 67 (n=125)"
+    }
+  ],
+  "matrix": [
+    [
+      {
+        "strategy": "exact",
+        "variant": "unchanged",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "renamed",
+        "pass": 0,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "reordered",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "delayed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "exact",
+        "variant": "duplicate",
+        "pass": 25,
+        "n": 25
+      }
+    ],
+    [
+      {
+        "strategy": "deterministic",
+        "variant": "unchanged",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "renamed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "reordered",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "delayed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "deterministic",
+        "variant": "duplicate",
+        "pass": 25,
+        "n": 25
+      }
+    ],
+    [
+      {
+        "strategy": "model",
+        "variant": "unchanged",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "renamed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "reordered",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "delayed",
+        "pass": 25,
+        "n": 25
+      },
+      {
+        "strategy": "model",
+        "variant": "duplicate",
+        "pass": 25,
+        "n": 25
+      }
+    ]
+  ],
+  "reasons": {
+    "exact / renamed": {
+      "paused:target-not-found@pending-tab": 5,
+      "paused:target-not-found@status": 5,
+      "paused:target-not-found@next": 5,
+      "paused:target-not-found@open-ticket": 5,
+      "paused:target-not-found@warehouse": 5
+    }
+  },
+  "ruleUse": {
+    "deterministic": {
+      "href": 30,
+      "sole-in-scope": 25,
+      "option-value": 5
+    },
+    "model": {
+      "href": 30,
+      "sole-in-scope": 25,
+      "option-value": 5
+    }
+  }
+}

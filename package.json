@@ -1,19 +1,34 @@
 {
   "name": "agentforge",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Records browser workflows, replays them against changed local pages, and pauses instead of guessing.",
+  "main": "src/cli.ts",
   "scripts": {
+    "demo": "tsx src/cli.ts demo",
+    "serve": "tsx src/cli.ts serve",
+    "cli": "tsx src/cli.ts",
+    "check": "tsc --noEmit -p .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run",
-    "demo": "tsx cli.ts demo",
-    "bench": "tsx cli.ts eval",
-    "check": "tsc --noEmit"
+    "bench": "tsx scripts/bench.ts --profile ci",
+    "bench:full": "tsx scripts/bench.ts --profile full --workers 3",
+    "bench:timing": "tsx scripts/bench.ts --profile timing",
+    "report": "tsx scripts/report.ts",
+    "a11y": "tsx scripts/a11y.ts",
+    "legacy": "tsx src/legacy/cli.ts"
   },
-  "keywords": [],
+  "keywords": [
+    "playwright",
+    "browser-automation",
+    "workflow-replay",
+    "evaluation"
+  ],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
     "@types/node": "^26.6.12",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
@@ -21,5 +36,12 @@
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1"
   }
 }

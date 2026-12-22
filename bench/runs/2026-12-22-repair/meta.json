@@ -1,0 +1,33 @@
+{
+  "schema": "agentforge.repair/v1",
+  "command": "npx tsx scripts/repair-adoption.ts ",
+  "revision": "ca87167e526f0998c0d4984ade29f1cbab02c723",
+  "dirty": false,
+  "layout": 1,
+  "goals": 25,
+  "plan": [
+    {
+      "variant": "renamed",
+      "strategy": "deterministic"
+    },
+    {
+      "variant": "moved",
+      "strategy": "deterministic"
+    },
+    {
+      "variant": "restructured",
+      "strategy": "model"
+    }
+  ],
+  "planner": "simulated (hand-authored replies, not a model) for the model strategy",
+  "hardware": {
+    "cpus": 4,
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "platform": "linux"
+  },
+  "versions": {
+    "node": "v22.24.0",
+    "playwright": "1.66.1"
+  },
+  "startedAt": "2026-12-22T04:10:44.965Z"
+}

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AgentForge console</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <a class="skip" href="#timeline">Skip to timeline</a>
+    <header class="top">
+      <h1>AgentForge <span class="sub">local console</span></h1>
+      <p class="note">
+        Local simulator with fictional data. Planner calls here are simulated or off; no live model calls.
+      </p>
+    </header>
+    <main class="grid">
+      <section class="panel" aria-labelledby="wf-h">
+        <h2 id="wf-h">Workflows</h2>
+        <div id="wf-status" role="status" aria-live="polite"></div>
+        <ul id="wf-list" class="list"></ul>
+        <form id="run-form" class="runform" aria-labelledby="run-h" hidden>
+          <h3 id="run-h">Replay <span id="run-wf"></span></h3>
+          <label for="f-variant">Interface variant</label>
+          <select id="f-variant" name="variant"></select>
+          <label for="f-layout">Data layout (seed)</label>
+          <select id="f-layout" name="layout"></select>
+          <label for="f-strategy">Strategy</label>
+          <select id="f-strategy" name="strategy"></select>
+          <label for="f-planner">Planner</label>
+          <select id="f-planner" name="planner"></select>
+          <button type="submit">Start run</button>
+        </form>
+        <h2 id="runs-h">Recent runs</h2>
+        <ul id="run-list" class="list" aria-labelledby="runs-h"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="snap-h">
+        <h2 id="snap-h">Snapshots</h2>
+        <p class="hint">Left: the recorded demonstration. Right: this replay, after each verified step.</p>
+        <label for="f-step">Step</label>
+        <select id="f-step" disabled>
+          <option>No run selected</option>
+        </select>
+        <div class="compare">
+          <figure>
+            <figcaption>Recorded (before)</figcaption>
+            <div id="shot-before" class="shot empty">No recording shot</div>
+          </figure>
+          <figure>
+            <figcaption>Replay (after)</figcaption>
+            <div id="shot-after" class="shot empty">No replay shot</div>
+          </figure>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="tl-h" id="timeline" tabindex="-1">
+        <h2 id="tl-h">Execution timeline</h2>
+        <div id="run-summary" class="summary empty">Select a workflow and start a run, or open a recent run.</div>
+        <div class="actions">
+          <button id="btn-cancel" type="button" hidden>Cancel run</button>
+          <button id="btn-repair" type="button" hidden>Save proposed repair as new version</button>
+        </div>
+        <ol id="events" class="events" aria-live="polite" aria-label="Run events" tabindex="0"></ol>
+      </section>
+    </main>
+
+    <div id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="ap-h" hidden>
+      <div class="drawer-body">
+        <h2 id="ap-h">Approval needed</h2>
+        <p id="ap-action"></p>
+        <dl id="ap-evidence"></dl>
+        <h3>Fields that will be submitted</h3>
+        <ul id="ap-fields"></ul>
+        <div id="ap-shot" class="shot"></div>
+        <p class="hint">
+          This approval is bound to this run, this target and this page revision. If the page changes, it is void.
+        </p>
+        <div class="actions">
+          <button id="ap-approve" type="button" class="primary">Approve this action</button>
+          <button id="ap-deny" type="button">Deny</button>
+          <button id="ap-cancel" type="button">Cancel run</button>
+        </div>
+        <p id="ap-error" role="alert"></p>
+      </div>
+    </div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

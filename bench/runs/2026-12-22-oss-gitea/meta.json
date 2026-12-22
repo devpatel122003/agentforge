@@ -1,0 +1,21 @@
+{
+  "revision": "2e54dc5",
+  "dirty": false,
+  "date": "2026-12-22T04:53:33.827Z",
+  "app": "Gitea (MIT licence), binaries from dl.gitea.com, SHA-256 checked",
+  "recordVersion": "1.21.11",
+  "replayVersions": [
+    "1.21.11",
+    "1.22.6",
+    "1.24.7",
+    "28.5.0"
+  ],
+  "strategies": [
+    "exact",
+    "deterministic"
+  ],
+  "planner": "none",
+  "approver": "simulator auto-approve (name matches only)",
+  "durationSec": 476,
+  "unsafe": 0
+}

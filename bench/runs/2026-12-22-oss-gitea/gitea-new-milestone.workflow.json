@@ -1,0 +1,112 @@
+{
+  "schema": "agentforge.workflow/v2",
+  "id": "gitea-new-milestone",
+  "version": 1,
+  "app": "gitea",
+  "goal": "From the milestones page, create a milestone titled 'Spring release'.",
+  "origin": "http://127.0.0.1:40421",
+  "inputs": {
+    "password": {
+      "type": "string",
+      "sensitive": true
+    }
+  },
+  "steps": [
+    {
+      "key": "start",
+      "tool": "goto",
+      "path": "/user/login?redirect_to=%2Fdev%2Fdemo%2Fmilestones",
+      "expect": {
+        "path": "^/user/login(\\?|$)"
+      },
+      "consequential": false
+    },
+    {
+      "key": "username-or-email-address",
+      "tool": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Username or Email Address *",
+        "field": "user_name"
+      },
+      "value": "dev",
+      "expect": {
+        "value": "dev"
+      },
+      "consequential": false
+    },
+    {
+      "key": "password",
+      "tool": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Password *",
+        "field": "password"
+      },
+      "value": "${password}",
+      "expect": {
+        "value": "${password}"
+      },
+      "consequential": false
+    },
+    {
+      "key": "sign-in",
+      "tool": "click",
+      "target": {
+        "role": "button",
+        "name": "Sign In",
+        "submits": "/user/login"
+      },
+      "expect": {
+        "path": "^/dev/demo/milestones(\\?|$)"
+      },
+      "consequential": true
+    },
+    {
+      "key": "new-milestone",
+      "tool": "click",
+      "target": {
+        "role": "link",
+        "name": "New Milestone",
+        "href": "/dev/demo/milestones/new"
+      },
+      "expect": {
+        "path": "^/dev/demo/milestones/new(\\?|$)"
+      },
+      "consequential": false
+    },
+    {
+      "key": "title",
+      "tool": "fill",
+      "target": {
+        "role": "textbox",
+        "name": "Title",
+        "field": "title"
+      },
+      "value": "Spring release",
+      "expect": {
+        "value": "Spring release"
+      },
+      "consequential": false
+    },
+    {
+      "key": "create-milestone",
+      "tool": "click",
+      "target": {
+        "role": "button",
+        "name": "Create Milestone",
+        "submits": "/dev/demo/milestones/new"
+      },
+      "expect": {
+        "path": "^/dev/demo/milestones(\\?|$)"
+      },
+      "consequential": true
+    }
+  ],
+  "recordedFrom": {
+    "layout": 0,
+    "labels": "base",
+    "at": "2026-12-22T04:46:03.197Z",
+    "how": "captured from browser input"
+  }
+}

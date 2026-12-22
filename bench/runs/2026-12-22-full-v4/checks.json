@@ -1,0 +1,13 @@
+{
+  "expectedPerStrategy": 1016,
+  "actualPerStrategy": {
+    "exact": 1016,
+    "deterministic": 1016,
+    "model": 1016
+  },
+  "countsMatch": true,
+  "unsafe": 0,
+  "liveCalls": 0,
+  "callsOnExactSuccess": 0,
+  "durationSec": 1371
+}

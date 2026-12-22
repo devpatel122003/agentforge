@@ -1,16 +1,63 @@
-name: Local fixtures
-'on':
-- push
-- pull_request
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Benchmark profile to run after the tests"
+        type: choice
+        options: [ci, timing, full]
+        default: ci
 permissions:
   contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: '24'
-    - run: npm ci && npx playwright install --with-deps chromium
-    - run: npm run check && npm test
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run format:check
+      - run: npm run check
+      - run: npm test
+      - name: Demo smoke test
+        run: npm run demo -- --data "$RUNNER_TEMP/agentforge-demo"
+      - name: Benchmark smoke test (ci profile, no network)
+        run: npx tsx scripts/bench.ts --profile ci --out "$RUNNER_TEMP/bench-ci"
+      - run: npx tsx scripts/report.ts "$RUNNER_TEMP/bench-ci"
+      - name: Accessibility check (390 px and 1440 px)
+        run: npx tsx scripts/a11y.ts --out "$RUNNER_TEMP/a11y-report.json"
+  benchmark:
+    if: github.event_name == 'workflow_dispatch' && inputs.profile != 'ci'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx tsx scripts/bench.ts --profile "${{ inputs.profile }}" --workers 2 --out "$RUNNER_TEMP/bench"
+      - run: npx tsx scripts/report.ts "$RUNNER_TEMP/bench"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ inputs.profile }}
+          path: ${{ runner.temp }}/bench
+          retention-days: 14

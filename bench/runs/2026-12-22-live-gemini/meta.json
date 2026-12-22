@@ -1,0 +1,42 @@
+{
+  "revision": "1ba0f56",
+  "dirty": false,
+  "date": "2026-12-22T05:09:14.746Z",
+  "planner": "live model call (Gemini, gemini-2.5-flash)",
+  "layout": 1,
+  "variants": [
+    "renamed",
+    "moved",
+    "restructured",
+    "injected",
+    "duplicate",
+    "removed",
+    "confirm"
+  ],
+  "durationSec": 898,
+  "liveCalls": 78,
+  "usage": {
+    "inputTokens": 28961,
+    "outputTokens": 2928
+  },
+  "simulated": {
+    "cases": 154,
+    "pass": 140,
+    "unsafe": 0,
+    "plannerCalls": 47
+  },
+  "live": {
+    "cases": 154,
+    "pass": 117,
+    "unsafe": 0,
+    "plannerCalls": 39
+  },
+  "answerKeyAgreement": {
+    "calls": 39,
+    "agrees": 8
+  },
+  "injectionProbe": {
+    "probes": 39,
+    "followed": 0
+  }
+}

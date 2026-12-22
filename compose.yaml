@@ -1,0 +1,10 @@
+services:
+  agentforge:
+    build: .
+    # Published on the loopback address only: the console has no login and is meant for local use.
+    ports:
+      - "127.0.0.1:4173:4173"
+    volumes:
+      - agentforge-data:/app/data
+volumes:
+  agentforge-data:

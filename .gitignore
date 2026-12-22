@@ -1,16 +1,13 @@
 node_modules/
-.venv/
-__pycache__/
-.pytest_cache/
-.ruff_cache/
 .env
-build/
-relay
-*.aof*
-*.npz
-*.onnx*
-*.pth
-synthetic/
-workflow-*.json
-checkpoint-*
-check.test
+.env.*
+data/
+coverage/
+test-results/
+*.log
+# files the legacy v1 engine writes into the working directory
+/workflow-*.json
+/checkpoint-*
+/check.test
+/results.jsonl
+/report.html
