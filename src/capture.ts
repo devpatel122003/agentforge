@@ -46,25 +46,48 @@ const pageRecorder = () => {
         heading: (document.querySelector("h1")?.textContent ?? "").replace(/\s+/g, " ").trim(),
       },
     });
+  // Text as the accessible-name rules see it: CSS ::before/::after content included (a required
+  // marker such as "*" is part of the name), hidden elements left out.
+  const pseudo = (el: Element, which: "::before" | "::after") => {
+    const c = getComputedStyle(el, which).content;
+    if (!c || c === "none" || c === "normal") return "";
+    const m = c.match(/^"(.*)"$/);
+    if (!m) return "";
+    // Chromium puts a space on both sides of generated content when it builds the name.
+    return ` ${m[1]} `;
+  };
+  const text = (n: Node): string => {
+    if (n.nodeType === Node.TEXT_NODE) return n.textContent ?? "";
+    if (!(n instanceof Element)) return "";
+    if (n.getAttribute("aria-hidden") === "true") return "";
+    const cs = getComputedStyle(n);
+    if (cs.display === "none" || cs.visibility === "hidden") return "";
+    const inner = [...n.childNodes].map(text).join("");
+    const block = !cs.display.startsWith("inline");
+    const t = pseudo(n, "::before") + inner + pseudo(n, "::after");
+    return block ? ` ${t} ` : t;
+  };
+  const clean = (s: string) => s.replace(/\s+/g, " ").trim();
   const name = (el: Element): string => {
     const a = el.getAttribute("aria-label");
     if (a) return a.trim();
     const by = el.getAttribute("aria-labelledby");
     if (by)
-      return by
-        .split(/\s+/)
-        .map((id) => document.getElementById(id)?.textContent ?? "")
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
-    if (el.id) {
-      const l = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
-      if (l) return (l.textContent ?? "").replace(/\s+/g, " ").trim();
-    }
+      return clean(
+        by
+          .split(/\s+/)
+          .map((id) => {
+            const x = document.getElementById(id);
+            return x ? text(x) : "";
+          })
+          .join(" "),
+      );
+    const labels = (el as HTMLInputElement).labels;
+    if (labels && labels.length) return clean([...labels].map(text).join(" "));
     if (el instanceof HTMLInputElement && ["submit", "button", "reset"].includes(el.type)) return el.value.trim();
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)
       return (el.getAttribute("placeholder") ?? el.getAttribute("title") ?? "").trim();
-    return (el.textContent ?? "").replace(/\s+/g, " ").trim();
+    return clean(text(el));
   };
   // Only the roles a workflow step can name. Anything else (checkboxes, list boxes) is ignored.
   const role = (el: Element): string | undefined => {

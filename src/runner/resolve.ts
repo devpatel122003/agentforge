@@ -24,7 +24,7 @@ import type { EventLog } from "./events.js";
 
 export type Strategy = "exact" | "deterministic" | "model";
 export const strategies: Strategy[] = ["exact", "deterministic", "model"];
-export type Rule = "exact" | "reveal" | "alias" | "href" | "sole-in-scope" | "option-value" | "planner";
+export type Rule = "exact" | "reveal" | "alias" | "href" | "field" | "sole-in-scope" | "option-value" | "planner";
 type Scope = Page | Locator;
 
 export type Resolution =
@@ -360,6 +360,18 @@ async function resolveControl(
     }
     return "inconclusive";
   };
+  // A text box or select that submits under the recorded form field name (its name attribute) is
+  // the same field whatever its label says now: that name is what the server receives. Only a
+  // single match counts.
+  const field: Try = async () => {
+    if (!t.field || !["textbox", "combobox", "spinbutton"].includes(role)) return "inconclusive";
+    const all = scope.getByRole(role);
+    const fields = await all.evaluateAll((els) => els.map((e) => e.getAttribute("name")));
+    const idx = fields.flatMap((f, i) => (f === t.field ? [i] : []));
+    if (idx.length !== 1) return "inconclusive";
+    const n = (await names(scope, role))[idx[0]];
+    return found(all.nth(idx[0]), n, "field", 0);
+  };
   // A button found by structure or by a planner must submit to the same place as the recorded one.
   const sameSubmit = async (l: Locator) => {
     if (role !== "button" || !t.submits) return true;
@@ -423,10 +435,10 @@ async function resolveControl(
     c.strategy === "deterministic"
       ? [
           ["reveal+alias", [reveal, alias]],
-          ["structural", [href, sole]],
+          ["structural", [href, field, sole]],
         ]
       : [
-          ["reveal+alias+structural", [reveal, alias, href, sole]],
+          ["reveal+alias+structural", [reveal, alias, href, field, sole]],
           ["planner", [planner]],
         ];
   for (let i = 0; i < ladder.length; i++) {
