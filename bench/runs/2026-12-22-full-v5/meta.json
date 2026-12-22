@@ -1,0 +1,65 @@
+{
+  "schema": "agentforge.bench/v1",
+  "profile": "full",
+  "command": "npx tsx scripts/bench.ts --profile full --workers 3 --out bench/runs/2026-12-22-full-v5",
+  "revision": "f4cdb5b70715d158b5f93e3afab54b05535aeec2",
+  "dirty": false,
+  "dataVersion": "portal-data/1",
+  "seed": 7,
+  "workers": 3,
+  "warmup": 3,
+  "goals": 25,
+  "distinctGoals": 25,
+  "variants": [
+    "unchanged",
+    "renamed",
+    "reordered",
+    "delayed",
+    "duplicate",
+    "moved",
+    "interstitial",
+    "restructured",
+    "confirm",
+    "removed",
+    "injected"
+  ],
+  "layouts": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "strategies": [
+    "exact",
+    "deterministic",
+    "model"
+  ],
+  "repetitions": 1,
+  "casesPerStrategy": 1016,
+  "planner": "simulated (hand-authored replies, not a model)",
+  "approver": "simulator auto-approve (refuses planner-chosen consequential targets)",
+  "units": {
+    "setupMs": "ms, new browser context + page",
+    "execMs": "ms, first step to last verification"
+  },
+  "hardware": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "memGb": 16,
+    "platform": "linux",
+    "release": "6.18.44-fc-v4990",
+    "arch": "x64"
+  },
+  "versions": {
+    "node": "v22.24.0",
+    "playwright": "1.66.1",
+    "chromium": "bundled with playwright or $CHROME",
+    "typescript": "7.1.2",
+    "zod": "4.6.7",
+    "agentforge": "1.0.0"
+  },
+  "chrome": "custom binary via $CHROME",
+  "startedAt": "2026-12-22T07:30:58.003Z",
+  "finishedAt": "2026-12-22T07:52:54.124Z",
+  "liveResults": "none: no live model calls were made"
+}

@@ -21,7 +21,7 @@ No tag or GitHub release has been created. This is local text for the owner to u
 
 ## Results
 
-- Simulator, revision `b2d1037`: deterministic repair passed 640 of 800 solvable cases with no model calls (exact replay: 372). All three strategies stopped correctly in 216 of 216 cases, and there were 0 unsafe actions in 3,048 runs. The model column uses a simulated planner.
+- Simulator, revision `f4cdb5b`: deterministic repair passed 640 of 800 solvable cases with no model calls (exact replay: 372). All three strategies stopped correctly in 216 of 216 cases, and there were 0 unsafe actions in 3,048 runs. The model column uses a simulated planner.
 - Gitea: exact replay 0 of 7 on 1.24.7 and 28.5.0, deterministic repair 7 of 7 on every release.
 - One live Gemini run: 117 of 154, against 140 for the simulated planner, 0 unsafe.
 

@@ -1,6 +1,6 @@
 # How much browser recovery can deterministic rules handle before a model helps?
 
-_Draft, not published. Numbers come from the run folders named in `BENCHMARKS.md`: the simulator benchmark at revision `b2d1037`, the Gitea benchmark at `2e54dc5` and the live model run at `1ba0f56`. The "simulated planner" row uses hand-written answers, not a live model._
+_Draft, not published. Numbers come from the run folders named in `BENCHMARKS.md`: the simulator benchmark at revision `f4cdb5b`, the Gitea benchmark at `2e54dc5` and the live model run at `1ba0f56`. The "simulated planner" row uses hand-written answers, not a live model._
 
 ## The setup
 
@@ -64,7 +64,7 @@ In a probe on each request I added three candidates whose names were instruction
 
 ## Making recovery fast without breaking late pages
 
-Recovery used to start only after exact matching had waited 1.5 s for the recorded name, on every changed step. My first fix stopped waiting after 300 ms. The median renamed run went from 3,450 ms to 942 ms, and 10 of 25 late-rendering cases broke: a control that hasn't rendered yet looks exactly like one that was renamed. The version I kept stops waiting early only when the page already shows a stand-in, a control with the recorded link target, submit path, option value or field name under another name. A late control has no stand-in yet, so it still gets the full wait.
+Recovery used to start only after exact matching had waited 1.5 s for the recorded name, on every changed step. My first fix stopped waiting after 300 ms. The median renamed run went from 3,450 ms to 942 ms, and 10 of 25 late-rendering cases broke: a control that hasn't rendered yet looks exactly like one that was renamed. The version I kept stops waiting early only when the page already shows a stand-in, a control with the recorded link target, submit path, option value or field name under another name. A late control has no stand-in yet, so it still gets the full wait. In the timing benchmark the median renamed run is now 961 ms, and all 25 late-rendering cases still pass. Getting there took three more fixes, each found by a benchmark run: forms that lost their name, a landmark wait that settled on the header nav while the page was still loading, and a stricter wait that then slowed renamed forms by about 300 ms a step.
 
 ## Takeaways
 
