@@ -393,9 +393,11 @@ export async function runWorkflow(o: RunOptions): Promise<RunResult> {
         if (rec.rule !== "exact" || (r.option && r.option.rule !== "exact"))
           repaired.set(step.key, repairStep(step, r.name, r.option, ctxInfo, o.inputs, r.rule));
         valueLoc = step.tool === "fill" || step.tool === "select" ? r.locator : undefined;
-        // A recovered option may carry a different form value than the recorded one: check that the
-        // select now holds the option that was chosen. The next step's own check verifies the result.
-        if (r.option && r.option.rule !== "exact") stepExpect = { ...step.expect, value: r.option.value };
+        // Check that the select now holds the option that was chosen, by that option's own value. The
+        // option was already matched by its recorded label or a rule; its form value can differ from
+        // the recorded one (a redesign that renumbers values keeps the label "Denver" but changes
+        // "denver" to "r-denver"). The next step's own check verifies the result.
+        if (r.option) stepExpect = { ...step.expect, value: r.option.value };
       }
 
       if (blocked.length)

@@ -20,6 +20,7 @@ beforeAll(async () => {
     "invoice-open-and-return",
     "invoice-next-page",
     "ticket-pending-queue",
+    "stock-warehouse-filter",
   ]);
 }, 90_000);
 afterAll(async () => w?.close());
@@ -123,5 +124,18 @@ describe("waiting for the recorded name", () => {
     expect(det.g.pass).toBe(true);
     // The old behaviour waited the full 1.5 s per renamed step before any rule ran.
     expect(Date.now() - t0).toBeLessThan(1500 * det.result.steps.filter((s) => s.rule && s.rule !== "exact").length);
+  }, 60_000);
+});
+
+describe("select whose option values were renumbered", () => {
+  it("checks the chosen option by its own value, so a correct pick is not reported as a failure", async () => {
+    // Regression from the full benchmark at 9b781b9: on restructured pages the warehouse select was
+    // found by its form name and "Denver" by its label, but the check compared against the recorded
+    // value "denver" while the page now uses "r-denver", so 8 runs ended as failed.
+    const det = await run("stock-warehouse-filter", "restructured", "deterministic");
+    expect(det.result.outcome).not.toBe("failed");
+    const step = det.result.steps.find((s) => s.key === "warehouse");
+    expect(step?.rule).toBe("field");
+    expect(det.st.mutations).toHaveLength(0);
   }, 60_000);
 });
