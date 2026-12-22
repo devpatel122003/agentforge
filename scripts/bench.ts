@@ -95,7 +95,8 @@ const meta = {
   profile,
   command: "npx tsx scripts/bench.ts " + process.argv.slice(2).join(" "),
   revision: sh("git rev-parse HEAD"),
-  dirty: sh("git status --porcelain") !== "",
+  // Benchmark output folders are not source; everything else counts.
+  dirty: sh("git status --porcelain -- . :!bench/runs") !== "",
   dataVersion,
   seed,
   workers,
