@@ -46,6 +46,9 @@ body {
 .skip {
   position: absolute;
   left: -999px;
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
 }
 .skip:focus {
   left: 8px;

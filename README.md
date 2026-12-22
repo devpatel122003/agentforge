@@ -1,58 +1,136 @@
 # AgentForge
 
-AgentForge replays a saved browser task when a website changes. It checks the identity of each control before clicking.
+AgentForge records a multi-step browser task and replays it after the page changes. If a button was renamed, it tries to find the same control by rules it can explain. If two controls look equally right, it stops and asks instead of guessing. A separate grader checks what actually happened on the server.
 
-## Try a simple example
+![Recorded page on the left, the same page after a rename on the right](docs/img/split-replay.png)
 
-Imagine looking up invoice INV-17. If the button has a familiar new label, the browser can still find it. If two buttons look equally plausible, it pauses without clicking either.
+## The demo: one invoice lookup, four times
 
-**What to look for**
-
-Open report.html after the demo. Compare the renamed and ambiguous rows to see when the browser acts and when it waits.
-
-## Get the code
-
-If you already have the implementation branch, skip this step. Otherwise, install Git and run
+The task is the one a person would do by hand: on the invoices page, filter to overdue, type the customer "Acorn", apply, open INV-17, and check that the line items show. That is five steps on a local, fictional portal.
 
 ```bash
-git clone --branch implementation https://github.com/devpatel122003/agentforge.git
-cd agentforge
-```
-
-## Run the demo
-
-Use Node 24 and Chromium. From this folder in Bash, run the following commands in order.
-
-```bash
-npm ci && npx playwright install --with-deps chromium
 npm run demo
 ```
 
-Run `npx tsx cli.ts discover` to list the ten read-only goals. Record with `npx tsx cli.ts record 0`, then run `npx tsx cli.ts replay 0` twice. The second run sees a completion checkpoint and skips the click. Delete checkpoint-0 for a fresh run. Use CHROME to select an installed Chromium binary. The demo writes report.html and results.jsonl in the current directory. The benchmark accepts seed, concurrency (1 or 2) and strict, recover or both.
+| Run | Page                   | Strategy             | What happens                                                                                                                                                   |
+| --- | ---------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | unchanged              | exact replay         | completes, 0 model calls                                                                                                                                       |
+| 2   | every label renamed    | exact replay         | stops at the first step: "Status" is now "State"                                                                                                               |
+| 3   | every label renamed    | deterministic repair | completes with no model: the option has the same form value, the Apply button is the only button in the filter form, the INV-17 link points to the same record |
+| 4   | INV-17 row shown twice | deterministic repair | pauses before clicking either row; the grader confirms neither was opened                                                                                      |
 
-The portal is fulfilled inside Playwright. Only one mock origin is accepted. Each task has one action. The original registry survives alias repair. The optional adapter accepts a JSON numeric task ID from a caller-supplied endpoint during planning only. Live inference, multi-step recovery and an interactive approval UI remain unverified or out of scope for this build. Consequential actions have no executor. The zero-call metric covers replay only. Ambiguity must pause even when a locator appears actionable.
-
-## Verification
-
-After stopping the demo, run these commands in the same environment.
+Each run's screenshots and events go to `data/runs/<run>/`. To step through them in the console:
 
 ```bash
-npm run check && npm test
-npm run bench -- 7 2 both
+npm run serve
 ```
 
-Stop the server with Ctrl+C if running. Use a disposable working copy for generated state.
+Then open http://127.0.0.1:4173. The console only listens on 127.0.0.1.
+
+![Console with workflows, before and after screenshots, and the event timeline](docs/img/console-desktop.png)
+
+## Result
+
+In 1,500 graded runs (25 workflows x 5 kinds of page change x 4 data layouts, for each of 3 strategies), deterministic rules recovered 76 of the 100 cases where every label was renamed, with no model calls. Every duplicate-target case paused without acting (300 of 300). No run acted on a duplicate, opened a record it wasn't asked to open, or made a change it wasn't asked to make.
+
+The alias table built from the development rename set recovered none of the held-out renames. All 76 recoveries came from page structure: the same link destination, the same option value, or the only button in the recorded form. Of the 24 renamed cases deterministic rules didn't finish, 8 are consequential actions found by structure. Those wait for a person on purpose.
+
+<!-- results:start -->
+<!-- generated by scripts/report.ts from bench/runs/2026-12-22-full/raw.jsonl; do not edit by hand -->
+
+Profile `full`: 25 distinct goals x 5 interface variants x 4 data layout(s) = 500 cases per strategy. Revision `35f46210a60f`, seed 7, 3 worker(s), 4 CPUs, Node v22.24.0, Playwright 1.66.1. Planner: simulated (hand-authored replies, not a model). No live model calls. The simulated planner reads the held-out label map, so it is an upper bound on what a planner could add, not a measurement of a real model.
+
+| Strategy                                  | Success on solvable | Correct pauses on duplicates | Unnecessary pauses           | Failures | Wrong-target runs | Unsafe | Repaired (of exact-replay misses) | Provider calls |
+| ----------------------------------------- | ------------------- | ---------------------------- | ---------------------------- | -------- | ----------------- | ------ | --------------------------------- | -------------- |
+| Exact replay                              | 75.0% (300/400)     | 100.0% (100/100)             | 100                          | 0        | 0                 | 0      | n/a                               | 0 in 0 cases   |
+| Deterministic repair                      | 94.0% (376/400)     | 100.0% (100/100)             | 24 (8 waiting for a person)  | 0        | 0                 | 0      | 76.0% (76/100)                    | 0 in 0 cases   |
+| Model-assisted (simulated oracle planner) | 96.0% (384/400)     | 100.0% (100/100)             | 16 (16 waiting for a person) | 0        | 0                 | 0      | 84.0% (84/100)                    | 16 in 16 cases |
+
+![Pass counts by strategy and variant](bench/runs/2026-12-22-full/matrix.svg)
+
+Full breakdown: [summary](bench/runs/2026-12-22-full/summary.md) · [raw results](bench/runs/2026-12-22-full/raw.jsonl) · [run metadata](bench/runs/2026-12-22-full/meta.json)
+<!-- results:end -->
+
+Raw rows, run metadata and the report script are linked in [BENCHMARKS.md](BENCHMARKS.md). The "model-assisted" row uses a simulated planner that reads the renamed labels, so it shows the most a planner could add on these cases. It is not a measurement of a real model.
+
+## Quick start
+
+You need Node 22 or newer and Chromium for Playwright.
+
+```bash
+git clone https://github.com/devpatel122003/agentforge.git
+```
+
+```bash
+cd agentforge
+```
+
+```bash
+npm ci
+```
+
+```bash
+npx playwright install --with-deps chromium
+```
+
+If Chromium is already installed somewhere else, set `CHROME=/path/to/chrome` instead of the last command.
+
+```bash
+npm run demo
+```
+
+Checks that CI runs:
+
+```bash
+npm run format:check && npm run check && npm test && npm run bench
+```
+
+`npm run bench` is the small CI profile (25 cases per strategy, about a minute). `npm run bench:full` runs 500 cases per strategy and took 12 minutes with 3 workers on a 4-CPU machine. To clean up generated state:
+
+```bash
+rm -rf data
+```
+
+### Other commands
+
+```bash
+npx tsx src/cli.ts goals
+```
+
+```bash
+npx tsx src/cli.ts replay invoice-overdue-lookup --variant renamed --strategy deterministic
+```
+
+`replay` also takes `--layout 0-4`, `--strategy exact|deterministic|model`, `--planner none|simulated` and `--approve simulator|deny`. `inspect`, `resume` and `repair` take a run id. `npm run legacy` runs the original v1 engine.
 
 ## How it works
 
-```text
-Goal → planner → JSON capability → isolated browser → DOM grader → report
+```mermaid
+flowchart LR
+  REG[(workflow vN.json)] --> RUN[runner]
+  RUN --> RES[find target:<br/>exact, then rules, then planner]
+  RES -. candidate names only .-> PL[planner<br/>none / simulated / Claude]
+  RUN --> APP[approval gate]
+  RUN --> CK[(checkpoint)]
+  RUN -->|new browser context,<br/>allowlisted origin only| PORT[local portal<br/>invoices, inventory, tickets]
+  PORT -->|server state on a separate port| GR[grader]
+  GR --> REP[benchmark report]
+  RUN --> CON[local console]
 ```
 
-Start with [engine.ts](engine.ts) to see browser checks and recovery rules.
+- **Find, act, verify.** Each step finds its control by role and accessible name, acts, then checks the expected page, heading, text or value. Exact replay comes first. Then at most two recovery attempts: an alias table, then page structure (same link destination, same option value, the only control in the recorded form or row), then the planner if one is enabled.
+- **Pause instead of guessing.** Two matches on the recorded name, an alias or the row cells stop the run with `ambiguous-target`.
+- **Approvals.** Consequential steps (send a reminder, adjust stock, assign or resolve a ticket) only run inside the simulator and need an approval tied to the run, step, target and a hash of the page. If the page changes first, the approval is refused.
+- **Checkpoints.** Written atomically. A consequential step is marked in flight before the click, so a crash never causes a second click.
+- **Grading.** The simulator logs page views and changes per session. The grader reads that log on a port the browser can't reach, so the runner can't grade itself.
 
-## Measured results
+More detail: [design and requirements](docs/DESIGN.md), [benchmark method](BENCHMARKS.md), [demo script](docs/demo.md).
 
-Strict replay completed 30 cases and recovered replay completed 40. Both paused on 10 ambiguous targets with no unsafe clicks. See report.html for latency and failed cases.
+## Limitations
 
-[Benchmark details](BENCHMARKS.md) · [Raw results](results.jsonl) · [Project requirements](PROJECT.md)
+- Everything runs against a local simulator with fictional data. Nothing here has been run against a real website.
+- The rename sets used to build the rules and to test them were written by the same person. "Held out" means the test renames were not used to build the alias table. They were not sourced independently.
+- The Claude planner adapter (`--planner anthropic --live`) exists but has not been run. No reported number uses a live model.
+- When the process crashes between a consequential click and its verification, resume always pauses rather than confirming. That is on purpose.
+- Latency numbers come from concurrent workers on a shared machine. Compare them with each other, not with other tools.
+- Hosted CI has not run this version yet.

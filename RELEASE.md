@@ -1,18 +1,19 @@
-# Local verification
+# Local verification record
 
-Files added include .github/workflows/test.yml, .gitignore, PROJECT.md, cli.ts, engine.test.ts, engine.ts, package-lock.json, package.json, report.html, results.jsonl, tsconfig.json, README.md, BENCHMARKS.md and RELEASE.md.
+Branch `claude/practical-lamport-e32m27`. The baseline was `9a9e63e` (same as `main` when work started). Everything below was run locally in a cloud container, Linux x86-64 with 4 CPUs, Node v22.24.0 and Playwright 1.66.1, with Chromium from `CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`. Nothing was pushed, released or deployed.
 
-Local tests passed with `npm run check && npm test`. Strict replay completed 30 cases and recovered replay completed 40. Both paused on 10 ambiguous targets with no unsafe clicks. See report.html for latency and failed cases. See the README for limitations and commands. Hosted CI and remote pushes remain pending. Database checks used local PostgreSQL processes. Compose startup was not tested.
+| Check            | Command                                                                         | Result                                                       |
+| ---------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Formatting       | `npm run format:check`                                                          | {{FMT}}                                                      |
+| Types            | `npm run check`                                                                 | {{TSC}}                                                      |
+| Tests            | `npm test`                                                                      | {{TESTS}}                                                    |
+| Demo             | `npm run demo`                                                                  | {{DEMO}}                                                     |
+| CI benchmark     | `npm run bench`                                                                 | {{BENCH}}                                                    |
+| Accessibility    | `npm run a11y`                                                                  | {{A11Y}}                                                     |
+| Full benchmark   | `npm run bench:full`                                                            | 1,500 runs, 0 unsafe, exit 0 (`bench/runs/2026-12-22-full/`) |
+| Timing benchmark | `npm run bench:timing`                                                          | 375 runs, 0 unsafe, exit 0 (`bench/runs/2026-12-22-timing/`) |
+| Fresh copy       | clone of the branch into a temporary folder, then `npm ci` and the checks above | {{FRESH}}                                                    |
 
-## One-minute walkthrough
+Not run: hosted GitHub Actions, the live Claude planner (`--planner anthropic --live`), any real website.
 
-**0–15 seconds** Describe the data flow. Goal → planner → JSON capability → isolated browser → DOM grader → report.
-
-**15–40 seconds** Show `npm run demo`. Strict replay completed 30 cases and recovered replay completed 40. Both paused on 10 ambiguous targets with no unsafe clicks. See report.html for latency and failed cases.
-
-**40–60 seconds** Discuss the main failure mode and the limits of the measured workload. The portal is fulfilled inside Playwright. Only one mock origin is accepted. Each task has one action. The original registry survives alias repair. The optional adapter accepts a JSON numeric task ID from a caller-supplied endpoint during planning only. Live inference, multi-step recovery and an interactive approval UI remain unverified or out of scope for this build. Consequential actions have no executor. The zero-call metric covers replay only. Ambiguity must pause even when a locator appears actionable.
-
-## Resume drafts
-
-- Built a TypeScript replay engine with origin checks, target identity validation and disk checkpoints.
-- Evaluated 100 browser runs with strict and alias-based replay on a synthetic invoice portal.
+The v1 verification notes and walkthrough that used to be in this file described the single-action engine. Its results are kept in `bench/legacy-v1/` and described in `BENCHMARKS.md`.

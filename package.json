@@ -15,6 +15,7 @@
     "bench:full": "tsx scripts/bench.ts --profile full --workers 3",
     "bench:timing": "tsx scripts/bench.ts --profile timing",
     "report": "tsx scripts/report.ts",
+    "a11y": "tsx scripts/a11y.ts",
     "legacy": "tsx src/legacy/cli.ts"
   },
   "keywords": [
@@ -39,5 +40,8 @@
   "private": true,
   "engines": {
     "node": ">=22"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1"
   }
 }

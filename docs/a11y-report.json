@@ -1,0 +1,108 @@
+{
+  "generatedAt": "2026-12-22T02:40:44.768Z",
+  "axeVersion": "4.14.1",
+  "widths": [390, 1440],
+  "findings": [],
+  "passes": [
+    {
+      "width": 390,
+      "view": "main",
+      "check": "Tab reaches Start run"
+    },
+    {
+      "width": 390,
+      "view": "main",
+      "check": "focus indicator visible"
+    },
+    {
+      "width": 390,
+      "view": "after a run",
+      "check": "no horizontal scroll"
+    },
+    {
+      "width": 390,
+      "view": "after a run",
+      "check": "targets >= 24x24 px"
+    },
+    {
+      "width": 390,
+      "view": "after a run",
+      "check": "axe wcag2a/aa + wcag21a/aa"
+    },
+    {
+      "width": 390,
+      "view": "approval dialog",
+      "check": "no horizontal scroll"
+    },
+    {
+      "width": 390,
+      "view": "approval dialog",
+      "check": "targets >= 24x24 px"
+    },
+    {
+      "width": 390,
+      "view": "approval dialog",
+      "check": "axe wcag2a/aa + wcag21a/aa"
+    },
+    {
+      "width": 390,
+      "view": "approval dialog",
+      "check": "focus moves into the dialog"
+    },
+    {
+      "width": 390,
+      "view": "approval dialog",
+      "check": "Escape denies and closes"
+    },
+    {
+      "width": 1440,
+      "view": "main",
+      "check": "Tab reaches Start run"
+    },
+    {
+      "width": 1440,
+      "view": "main",
+      "check": "focus indicator visible"
+    },
+    {
+      "width": 1440,
+      "view": "after a run",
+      "check": "no horizontal scroll"
+    },
+    {
+      "width": 1440,
+      "view": "after a run",
+      "check": "targets >= 24x24 px"
+    },
+    {
+      "width": 1440,
+      "view": "after a run",
+      "check": "axe wcag2a/aa + wcag21a/aa"
+    },
+    {
+      "width": 1440,
+      "view": "approval dialog",
+      "check": "no horizontal scroll"
+    },
+    {
+      "width": 1440,
+      "view": "approval dialog",
+      "check": "targets >= 24x24 px"
+    },
+    {
+      "width": 1440,
+      "view": "approval dialog",
+      "check": "axe wcag2a/aa + wcag21a/aa"
+    },
+    {
+      "width": 1440,
+      "view": "approval dialog",
+      "check": "focus moves into the dialog"
+    },
+    {
+      "width": 1440,
+      "view": "approval dialog",
+      "check": "Escape denies and closes"
+    }
+  ]
+}

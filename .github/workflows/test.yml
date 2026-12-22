@@ -37,6 +37,8 @@ jobs:
       - name: Benchmark smoke test (ci profile, no network)
         run: npx tsx scripts/bench.ts --profile ci --out "$RUNNER_TEMP/bench-ci"
       - run: npx tsx scripts/report.ts "$RUNNER_TEMP/bench-ci"
+      - name: Accessibility check (390 px and 1440 px)
+        run: npx tsx scripts/a11y.ts --out "$RUNNER_TEMP/a11y-report.json"
   benchmark:
     if: github.event_name == 'workflow_dispatch' && inputs.profile != 'ci'
     needs: test

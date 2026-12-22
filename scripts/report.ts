@@ -133,7 +133,7 @@ md.push(`|---|${variants.map(() => "---").join("|")}|`);
 for (const row of matrix) md.push(`| ${label[row[0].strategy]} | ${row.map((c) => `${c.pass}/${c.n}`).join(" | ")} |`);
 md.push("");
 md.push(
-  "Execution latency, ms (setup excluded), over the cases that every strategy completed, so each strategy is timed on the same cases. Runs share one simulator and the workers run concurrently, so treat these as relative:",
+  `Execution latency, ms (setup excluded), over the cases that every strategy completed, so each strategy is timed on the same cases. ${meta.workers > 1 ? `${meta.workers} workers ran concurrently against one simulator, so treat these as relative:` : "One worker, one case at a time, on a shared machine; treat these as relative:"}`,
 );
 md.push("");
 md.push(`| Strategy | ${variants.join(" | ")} |`);

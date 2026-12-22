@@ -52,11 +52,12 @@ This split is what makes the benchmark numbers mean anything. In the v1 engine t
 
 ## Other decisions
 
-- **Ambiguity is a stop signal, not something to rank away.** If the recorded name, an alias, or the row context matches two elements, the run pauses. A structural rule ("the only button in this form") is different: more than one match just means the rule doesn't apply. Several links pointing to the same URL is also treated as inconclusive, after the review below found that the nav link and the "Back" link both point to `/invoices`.
+- **Ambiguity is a stop signal, not something to rank away.** If the recorded name, an alias, or the row context matches two elements, the run pauses. A structural rule ("the only button in this form") is different: more than one match just means the rule doesn't apply. Several links pointing to the same URL is also treated as inconclusive, after testing found that the nav link and the "Back" link both point to `/invoices`.
 - **Deterministic rules include stable page structure, not just synonyms.** Rules are: an alias table built from a development rename set, the same link destination (`href`), the same form value for a select option, and "the only control of this role inside the recorded landmark or row". The benchmark shows which rule fired for every recovered step.
-- **The planner can propose, never act.** It sees role, recorded name and candidate names only. Its reply is validated against a schema and the candidate list, and the chosen element is found again by role and name. On a consequential step, a planner-chosen target is never auto-approved: a person must confirm it.
+- **The planner can propose, never act.** It sees role, recorded name and candidate names only. Its reply is validated against a schema and the candidate list, and the chosen element is found again by role and name.
+- **Consequential steps need a name match to run unattended.** In the simulator, auto-approve accepts a send, adjust, assign or resolve control only when it, and its option if any, was found by the recorded name or an alias. A structural guess ("the only button in this form") or a planner pick waits for a person. The review found the earlier rule (refuse planner picks only) let a renamed "Send reminder" run on a structural guess. The approval itself is bound to the run, step, target (role, name, link, row cells, option) and a hash of the page.
 - **Held-out renames.** `src/portal/labels.ts` has a `dev` rename set (used to build the alias table) and an `eval` set (used only by the benchmark's renamed variant). `test/holdout.test.ts` checks that `rules.ts` never reads the eval set. Both sets were written by the same person, so "held out" means not used for tuning, not independently sourced.
-- **Resume is at-most-once for side effects.** Before a consequential action, the checkpoint records it as in flight. If the process dies before the step is verified, resume pauses with `uncertain-side-effect` and does not try again. This also pauses when the crash happened before the click; that is deliberately conservative.
+- **Resume is at-most-once for side effects.** Before a consequential action, the checkpoint records it as in flight, and whether its expected result was already on the page. On resume the step is only treated as done if the result is there now and was not there before. Otherwise the run pauses with `uncertain-side-effect` and does not try again. A resumed run continues in the same simulator session: the session state is saved after every action and restored on resume, and a checkpoint from a different session is refused with `resume-mismatch`.
 - **Page-local form state is restored on resume.** Fill and select steps completed after the last navigation are re-applied, because a page reload clears them. These are marked `restored` in the result and change no server state.
 
 ## Interaction patterns behind the 25 goals
@@ -73,9 +74,23 @@ The 25 goals are distinct business tasks, but they share fewer interaction patte
 
 Counts come from the `pattern` field in `src/goals.ts`.
 
+## Independent review
+
+After the first full build, a separate review pass (read-only, given the code and not my conclusions) found seven confirmed defects. All are fixed, with tests in `test/review-fixes.test.ts`:
+
+1. The grader marked two duplicate-variant goals as unsafe even when the run paused correctly, because the goal's start page already matched its final page. Both copies of a duplicated control now carry a hidden marker, and the grader checks for it.
+2. A consequential button found by "only button in the form" was auto-approved. Now only name matches are.
+3. A rejected resume left the run timer running for up to 30 s.
+4. Console runs could time out while waiting for a person to approve. The run clock now pauses during the approval wait, which has its own 15-minute bound.
+5. Resume started a fresh simulator session, so earlier effects were invisible. The session is now saved and restored.
+6. The console API returned approval requests without redacting sensitive inputs.
+7. Benchmark metrics: "repaired" counted retries that used only exact matches, latency compared different case sets, and select steps hid the rule that found the control.
+
+Smaller items fixed at the same time: row scope is found by cell text instead of position, two aliases that match different controls count as ambiguous, every action needs an expectation, the Origin check matches the exact port, and all six strategy orders are used.
+
 ## Known limits
 
 - Recording is a scripted demonstration replayed on layout 0, not capture of free-form human input in a headed browser.
-- The simulator's state is in memory. `resume` across a process restart uses a fresh simulator session, so server-side effects from before the restart are not visible.
+- The simulator's state is in memory. Resume works across a process restart only because the console saves the fictional session state to the run folder after every action. A real site would need its own way to check what already happened.
 - The simulated planner answers from a hand-written rename map. Its results show plumbing and safety behaviour, not what a real model would do. The Claude adapter (`src/planner/anthropic.ts`) is written and type-checked, but it was not run for any number in this repository.
 - Waiting for delayed pages is a bounded poll. A renamed control costs the full exact-match wait (1.5 s by default) before recovery starts, which shows up in the renamed latency column.
