@@ -4,7 +4,7 @@ Nothing in this file has been applied to GitHub. Changing the description, topic
 
 ## Description (under 350 characters)
 
-Replays recorded multi-step browser workflows after the UI changes. Tries the exact control, then explainable rules, then an optional planner, and pauses when two targets match. Graded on server state by a separate checker. Local simulator, TypeScript, Playwright.
+Replays recorded multi-step browser workflows after the UI changes. Tries the exact control, then explainable rules, then an optional planner, and pauses when two targets match. Graded on server state by a separate checker. Tested on a local simulator and on real Gitea releases. TypeScript, Playwright.
 
 ## Topics
 

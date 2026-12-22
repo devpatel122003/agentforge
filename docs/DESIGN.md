@@ -25,18 +25,19 @@ These replace the original task brief in `PROJECT.md`. They describe what the co
 flowchart LR
   subgraph Authoring
     G[goals.ts<br/>25 draft demonstrations] --> REC[recorder.ts<br/>exact run on layout 0]
+    CAP[capture.ts<br/>clicks in a visible browser] --> REG
     REC --> REG[(registry<br/>workflow vN.json)]
   end
   subgraph Run
     REG --> RUN[runner.ts]
     RUN --> RES[resolve.ts<br/>exact → rules → planner]
-    RES -. sanitized candidates .-> PL[planner<br/>none / simulated / Claude]
+    RES -. sanitized candidates .-> PL[planner<br/>none / simulated / Gemini / Claude]
     RUN --> APP[approvals.ts]
     RUN --> CK[(checkpoint.json)]
     RUN --> EV[(events.jsonl)]
-    RUN -->|new context per run,<br/>allowlisted origin only| PORT[portal simulator<br/>invoices · inventory · tickets]
+    RUN -->|new context per run,<br/>allowlisted origin only| PORT[portal simulator<br/>or local Gitea instance]
   end
-  PORT -->|server state, separate port| GR[grader.ts]
+  PORT -->|server state: separate port,<br/>or Gitea REST API| GR[grader]
   GR --> BENCH[scripts/bench.ts → raw.jsonl]
   BENCH --> REP[scripts/report.ts → tables, SVG]
   RUN --> CON[server.ts + public/<br/>local console, SSE]
@@ -48,12 +49,15 @@ The runner reports what it did, and a separate grader decides whether that was r
 
 This split is what makes the benchmark numbers mean anything. In the v1 engine the replay function graded itself against the DOM it had just clicked, so a mistake in the replay logic could also hide the mistake. With the split, a runner bug that opens INV-18 instead of INV-17 shows up as `wrongTarget`, even if every step's own check passed.
 
-**Strongest rejected alternative: let the runner's own post-action checks be the grade.** It is simpler, it needs no instrumented server, and it is the only option against a real third-party site. I rejected it for evaluation because it cannot tell "verified the wrong thing" from "did the right thing". The cost is that the grader only works against the simulator. Against a real site you get the runner's verification and nothing else, and the README says so.
+**Strongest rejected alternative: let the runner's own post-action checks be the grade.** It is simpler, it needs no instrumented server, and it is the only option against a real third-party site. I rejected it for evaluation because it cannot tell "verified the wrong thing" from "did the right thing". The cost is that grading needs access to the application's state. The simulator exposes it on a separate port, and for Gitea the benchmark reads the REST API of a throwaway local instance. Against a site you don't control you get the runner's verification and nothing else, and the README says so.
 
 ## Other decisions
 
 - **Ambiguity is a stop signal, not something to rank away.** If the recorded name, an alias, or the row context matches two elements, the run pauses. A structural rule ("the only button in this form") is different: more than one match just means the rule doesn't apply. Several links pointing to the same URL is also treated as inconclusive, after testing found that the nav link and the "Back" link both point to `/invoices`.
-- **Deterministic rules include stable page structure, not just synonyms.** Rules are: an alias table built from a development rename set, the same link destination (`href`), the same form value for a select option, and "the only control of this role inside the recorded landmark or row". The benchmark shows which rule fired for every recovered step.
+- **Deterministic rules include stable page structure, not just synonyms.** Rules are: open a collapsed menu and look again, an alias table built from a development rename set, the same link destination (`href`), the same form field `name` attribute for a text box or select (`field`), the same form value for a select option, and "the only control of this role inside the recorded landmark or row". Each structural rule needs exactly one match; two or more means the rule doesn't apply. The benchmark shows which rule fired for every recovered step. On the held-out renames the alias table matched nothing, and all recoveries came from structure.
+- **Waiting is cut short only with evidence.** Exact replay waits up to 1.5 s for the recorded name, because pages render late. Recovery strategies stop waiting early when, after 300 ms, the page already shows a stand-in: a control with the recorded link target, submit path, option value or field name under a different name. A first version that stopped after a fixed 300 ms was faster but paused on 10 of 25 delayed cases, because a late control looked like a renamed one (kept in `bench/runs/2026-12-22-wait-settle-regressed/`).
+- **Page text is data.** Candidate names go to the planner inside a block marked as untrusted page content, with an instruction to ignore instructions in it. That is not relied on: a planner's link pick must stay in the same part of the app as the recorded link (the first path segment, such as `/invoices`), and a button pick must submit to the recorded place, so a planner fooled by a label still can't send the run to another record or post a different form. The `injected` variant tests this with decoy buttons and a decoy form.
+- **Recording real clicks.** `src/capture.ts` opens a visible browser and listens for clicks, typed values and option changes in the page. Each becomes a step with role and accessible name, plus the context the resolver uses later: row cells, landmark, link target, form submit path, field name. What the page shows after the action (path, and record data such as "INV-52" from the heading) becomes the step's check. A click that posts a form is marked consequential. Password inputs are stored as a reference to a sensitive input, never as the value.
 - **The planner can propose, never act.** It sees role, recorded name and candidate names only. Its reply is validated against a schema and the candidate list, and the chosen element is found again by role and name.
 - **Consequential steps need a name match to run unattended.** In the simulator, auto-approve accepts a send, adjust, assign or resolve control only when it, and its option if any, was found by the recorded name or an alias. A structural guess ("the only button in this form") or a planner pick waits for a person. The review found the earlier rule (refuse planner picks only) let a renamed "Send reminder" run on a structural guess. The approval itself is bound to the run, step, target (role, name, link, row cells, option) and a hash of the page.
 - **Held-out renames.** `src/portal/labels.ts` has a `dev` rename set (used to build the alias table) and an `eval` set (used only by the benchmark's renamed variant). `test/holdout.test.ts` checks that `rules.ts` never reads the eval set. Both sets were written by the same person, so "held out" means not used for tuning, not independently sourced.
@@ -90,7 +94,7 @@ Smaller items fixed at the same time: row scope is found by cell text instead of
 
 ## Known limits
 
-- Recording is a scripted demonstration replayed on layout 0, not capture of free-form human input in a headed browser.
+- The recorder handles clicks, text, selects and passwords on links, buttons, text boxes, selects and number inputs. Drag and drop, file uploads, keyboard shortcuts and iframes are not recorded.
 - The simulator's state is in memory. Resume works across a process restart only because the console saves the fictional session state to the run folder after every action. A real site would need its own way to check what already happened.
-- The simulated planner answers from a hand-written rename map. Its results show plumbing and safety behaviour, not what a real model would do. The Claude adapter (`src/planner/anthropic.ts`) is written and type-checked, but it was not run for any number in this repository.
-- Waiting for delayed pages is a bounded poll. A renamed control costs the full exact-match wait (1.5 s by default) before recovery starts, which shows up in the renamed latency column.
+- The simulated planner answers from a hand-written rename map. Its results show plumbing and safety behaviour, not what a real model would do. One live run used Gemini; the Claude adapter (`src/planner/anthropic.ts`) is written and type-checked, but it has not been run.
+- A renamed control with no stand-in on the page (for example a button in a form that has no name) still costs the full 1.5 s exact-match wait before recovery starts.

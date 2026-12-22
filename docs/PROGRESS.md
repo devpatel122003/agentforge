@@ -1,6 +1,6 @@
 # Progress against the AgentForge brief
 
-Branch `claude/practical-lamport-e32m27`, baseline `9a9e63e`. Local commits only, nothing pushed. Status: done, partial, or not done (with the reason).
+Branch `claude/practical-lamport-e32m27`, baseline `9a9e63e`. Pushed to the branch with a draft pull request at the owner's request; nothing merged, released or deployed. Status: done, partial, or not done (with the reason).
 
 ## Stage 0: baseline
 
@@ -20,7 +20,8 @@ Branch `claude/practical-lamport-e32m27`, baseline `9a9e63e`. Local commits only
 - [x] Three local apps and the five-step INV-17 Acorn lookup (`npm run demo`).
 - [x] Renamed, reordered, delayed and duplicate variants. Targets use semantic roles, verification runs after every action, exact replay comes first then at most two recoveries, and no nearest-text selection.
 - [x] Fixture (simulated) planner and a no-network mode. Origin allowlist.
-- [~] Real provider adapter: `src/planner/anthropic.ts` is written and type-checked but has never been run. Next action: with a key, run `npx tsx src/cli.ts replay ticket-assign --variant renamed --strategy model --planner anthropic --live` and record `usage` per call.
+- [x] Real provider run: one live run with Gemini (`src/planner/gemini.ts`, free tier) on 154 cases, with token counts and an injection probe per call (`bench/runs/2026-12-22-live-gemini/`).
+- [~] Claude adapter: `src/planner/anthropic.ts` is written and type-checked but has never been run, because it needs a paid API key. Next action: `npx tsx scripts/live-planner.ts --planner anthropic --live` with a key.
 
 ## Stage 3: console and approvals
 
@@ -30,7 +31,7 @@ Branch `claude/practical-lamport-e32m27`, baseline `9a9e63e`. Local commits only
 
 ## Stage 4: evaluation
 
-- [x] 25 goals x 5 variants x 4 layouts = 500 cases per strategy (`npm run bench:full`).
+- [x] 25 goals x 11 variants x 4 layouts = 1,016 cases per strategy (`npm run bench:full`). The first run used 5 variants; six harder ones were added afterwards (moved, interstitial, restructured, confirm, removed, injected).
 - [x] Held-out labels: dev vs eval rename sets, with a test that the rules never read eval.
 - [x] Exact vs deterministic vs model-assisted (simulated). The grader is separate and reads server state through its own API.
 - [x] Failure tests: ambiguous rows, stale approval, delayed DOM, missing record, timeout, interrupted checkpoint write, changed destination, malformed planner reply, cancellation, simultaneous contexts (`test/runner.test.ts`). Also resume in a different session and the approval wait vs the run timeout (`test/review-fixes.test.ts`).
@@ -45,7 +46,7 @@ Branch `claude/practical-lamport-e32m27`, baseline `9a9e63e`. Local commits only
 - [x] CI, full and timing profiles. Run metadata (revision, dirty flag, hardware, versions, command), raw JSONL, and a report script.
 - [x] Timing protocol: 5 repetitions with one worker.
 - [x] CI workflow rewritten: least-privilege permissions, timeouts, format, types, tests, demo, benchmark and accessibility steps.
-- [ ] Hosted CI run: not done (pushing was out of scope). Next action: push the branch and check the "test" workflow.
+- [x] Hosted CI run: the "test" workflow passes on the pull request.
 - [x] No badges added.
 
 ## Stage 7: README and supporting material
@@ -55,6 +56,16 @@ Branch `claude/practical-lamport-e32m27`, baseline `9a9e63e`. Local commits only
 - [x] Local-only drafts: `docs/repo-metadata.md` (description, topics, social preview), `docs/RELEASE_NOTES.md`, `docs/ARTICLE.md`. None were applied or published.
 - [ ] Interview notes: removed from the repository at the owner's request.
 - [x] Fresh-checkout verification: see `RELEASE.md`.
+
+## Follow-up gaps (after the first review)
+
+- [x] Harder page changes: six new variants, each with tests (`test/variants.test.ts`).
+- [x] Prompt injection: the `injected` variant, page text passed to the planner as data, and planner picks limited to the recorded link area and submit target.
+- [x] Real application: Gitea 1.21.11 to 28.5.0, recorded by clicking and graded through its REST API (`scripts/oss-bench.ts`).
+- [x] Recorder from real clicks: `src/cli.ts capture` (`src/capture.ts`, `test/capture.test.ts`).
+- [x] Wait before recovery: stops early only when a stand-in control is on the page; before and after timing runs in `BENCHMARKS.md`.
+- [x] Repair adoption: `scripts/repair-adoption.ts`, results in `bench/runs/2026-12-22-repair/`.
+- [x] Docker: `Dockerfile` and `compose.yaml`. Built and run in this container; see `RELEASE.md` for the caveat.
 
 ## Out of scope for this session
 
